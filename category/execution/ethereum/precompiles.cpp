@@ -17,8 +17,8 @@
 #include <category/core/assert.h>
 #include <category/core/byte_string.hpp>
 #include <category/core/config.hpp>
+#include <category/core/int.hpp>
 #include <category/core/likely.h>
-#include <category/core/runtime/uint256.hpp>
 #include <category/execution/ethereum/precompiles.hpp>
 #include <category/execution/ethereum/precompiles_impl.hpp>
 #include <category/vm/evm/explicit_traits.hpp>
@@ -257,6 +257,35 @@ PrecompileResult ripemd160_execute(byte_string_view const input)
     MONAD_ASSERT(out != nullptr);
     return from_impl_result(
         ripemd160_impl(input, std::span<uint8_t, 32>{out, 32}), out);
+}
+
+static void right_pad_copy(
+    uint8_t *dst, size_t dst_size, uint8_t const *src, size_t src_size,
+    size_t offset) noexcept
+{
+    std::memset(dst, 0, dst_size);
+    if (offset < src_size) {
+        auto const avail = src_size - offset;
+        auto const to_copy = std::min(avail, dst_size);
+        std::memcpy(dst, src + offset, to_copy);
+    }
+}
+
+PrecompileResult expmod_execute(byte_string_view const input)
+{
+    uint8_t lengths[96];
+    right_pad_copy(lengths, 96, input.data(), input.size(), 0);
+
+    uint64_t const mod_len = load_be_unsafe<uint64_t>(&lengths[88]);
+
+    if (mod_len == 0) {
+        return {EVMC_SUCCESS, nullptr, 0};
+    }
+
+    auto *const out = static_cast<uint8_t *>(std::malloc(mod_len));
+    MONAD_ASSERT(out != nullptr);
+    return from_impl_result(
+        expmod_impl(input, std::span<uint8_t>{out, mod_len}), out);
 }
 
 MONAD_NAMESPACE_END
