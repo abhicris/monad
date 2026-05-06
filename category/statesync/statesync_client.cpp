@@ -38,6 +38,7 @@ using namespace monad::mpt;
 unsigned const MONAD_SQPOLL_DISABLED = unsigned(-1);
 
 monad_statesync_client_context *monad_statesync_client_context_create(
+    monad_chain_config const chain_config,
     char const *const *const dbname_paths, size_t const len,
     unsigned const sq_thread_cpu, monad_statesync_client *const sync,
     void (*statesync_send_request)(
@@ -51,6 +52,7 @@ monad_statesync_client_context *monad_statesync_client_context_create(
     // Idempotent: re-registration overwrites the prior factory.
     register_ethereum_state_machines();
     return new monad_statesync_client_context{
+        chain_config,
         paths,
         sq_thread_cpu == MONAD_SQPOLL_DISABLED
             ? std::nullopt
@@ -221,7 +223,12 @@ bool monad_statesync_client_finalize(monad_statesync_client_context *const ctx)
     }
     ctx->db.update_finalized_version(tgrt.number);
 
-    TrieDb db{ctx->db};
+    // Post-MONAD_NEXT, the page-encoded secondary holds the canonical
+    // state; pre-fork, the slot-encoded primary does. Pick the right
+    // TrieDb to read state_root from based on the target's revision.
+    auto const monad_rev = ctx->chain->get_monad_revision(tgrt.timestamp);
+    bool const page_encoded = monad_rev >= MONAD_NEXT;
+    TrieDb db{page_encoded ? ctx->secondary_db : ctx->db};
     MONAD_ASSERT(db.get_block_number() == tgrt.number);
 
     return db.state_root() == tgrt.state_root;
