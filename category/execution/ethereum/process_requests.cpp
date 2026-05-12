@@ -26,11 +26,11 @@
 #include <category/vm/evm/explicit_traits.hpp>
 #include <category/vm/evm/traits.hpp>
 
-#include <silkpre/sha256.h>
-
 #include <boost/outcome/success_failure.hpp>
 #include <boost/outcome/try.hpp>
 #include <intx/intx.hpp>
+
+#include <crypto/sha256.h>
 
 using BOOST_OUTCOME_V2_NAMESPACE::success;
 
@@ -143,7 +143,7 @@ bytes32_t compute_requests_hash(
         buf.reserve(1 + data.size());
         buf.push_back(type);
         buf.insert(buf.end(), data.begin(), data.end());
-        silkpre_sha256(
+        monad_sha256(
             inner_hashes_buf + inner_hashes_len, buf.data(), buf.size(), true);
         inner_hashes_len += 32;
     };
@@ -154,7 +154,7 @@ bytes32_t compute_requests_hash(
     hash_request(0x02, consolidation_output);
 
     bytes32_t outer_hash;
-    silkpre_sha256(outer_hash.bytes, inner_hashes_buf, inner_hashes_len, true);
+    monad_sha256(outer_hash.bytes, inner_hashes_buf, inner_hashes_len, true);
     return outer_hash;
 }
 
