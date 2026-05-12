@@ -94,6 +94,9 @@ find_package(CLI11 REQUIRED)
 # concurrentqueue
 add_subdirectory("third_party/concurrentqueue")
 
+# crypto (vendored sha256 + rmd160)
+add_subdirectory("third_party/crypto")
+
 # cthash
 add_subdirectory("third_party/cthash")
 
