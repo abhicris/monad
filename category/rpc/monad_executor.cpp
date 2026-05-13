@@ -261,7 +261,9 @@ namespace
             enriched_txn,
             header.base_fee_per_gas,
             header.excess_blob_gas,
-            chain.get_chain_id()));
+            chain.get_chain_id(),
+            chain.get_blob_schedule(header.number, header.timestamp)
+                .base_fee_update_fraction));
 
         tdb.set_block_and_prefix(block_number, block_id);
         BlockState block_state{tdb, vm};
@@ -318,7 +320,12 @@ namespace
         }();
 
         auto const tx_context = get_tx_context<traits>(
-            enriched_txn, sender, header, chain.get_chain_id());
+            enriched_txn,
+            sender,
+            header,
+            chain.get_chain_id(),
+            chain.get_blob_schedule(header.number, header.timestamp)
+                .base_fee_update_fraction);
 
         EvmcHost<traits> host{
             call_tracer,

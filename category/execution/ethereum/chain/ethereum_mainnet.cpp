@@ -20,6 +20,7 @@
 #include <category/core/int.hpp>
 #include <category/core/likely.h>
 #include <category/core/result.hpp>
+#include <category/execution/ethereum/chain/chain.hpp>
 #include <category/execution/ethereum/chain/ethereum_mainnet_alloc.hpp>
 #include <category/execution/ethereum/core/block.hpp>
 #include <category/execution/ethereum/core/fmt/bytes_fmt.hpp>
@@ -49,9 +50,14 @@ uint256_t EthereumMainnet::get_chain_id() const
 evmc_revision EthereumMainnet::get_revision(
     uint64_t const block_number, uint64_t const timestamp) const
 {
+    // Osaka (Fusaka) activation timestamp on mainnet:
+    //   1764798551 = 2025-12-03 21:49:11 UTC (block 23935694)
+    if (timestamp >= 1764798551) {
+        return EVMC_OSAKA;
+    }
     // Prague (Pectra) activation timestamp on mainnet:
     //   1746612311 = 2025-05-07 10:05:11 UTC (block 22431084)
-    if (timestamp >= 1746612311) {
+    else if (timestamp >= 1746612311) {
         return EVMC_PRAGUE;
     }
     else if (MONAD_LIKELY(timestamp >= 1710338135)) {
@@ -85,6 +91,33 @@ evmc_revision EthereumMainnet::get_revision(
         return EVMC_TANGERINE_WHISTLE;
     }
     MONAD_ASSERT(false, "unsupported fork");
+}
+
+BlobSchedule EthereumMainnet::get_blob_schedule(
+    uint64_t const, uint64_t const timestamp) const
+{
+    // EIP-7892 Blob Parameter Only (BPO) sub-forks within Fusaka raise
+    // {target, max, baseFeeUpdateFraction} at specific timestamps without
+    // a new EVM revision. Values from go-ethereum/params/config.go.
+    //
+    // BPO2: 2026-01-07 01:01:11 UTC
+    if (timestamp >= 1767747671) {
+        return {14, 21, 11684671};
+    }
+    // BPO1: 2025-12-09 14:21:11 UTC
+    if (timestamp >= 1765290071) {
+        return {10, 15, 8346193};
+    }
+    // Prague / Osaka activation (EIP-7691)
+    if (timestamp >= 1746612311) {
+        return {6, 9, 5007716};
+    }
+    // Cancun activation
+    if (timestamp >= 1710338135) {
+        return {3, 6, 3338477};
+    }
+    // Pre-Cancun: no blobs.
+    return {0, 0, 1};
 }
 
 GenesisState EthereumMainnet::get_genesis_state() const

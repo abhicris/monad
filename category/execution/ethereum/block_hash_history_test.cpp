@@ -89,7 +89,7 @@ namespace
         Transaction const tx{};
         BlockHeader const header = {.number = current_block_number};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
 
         ChainContext<Prague> chain_ctx{};
@@ -247,7 +247,7 @@ TEST_F(BlockHistoryFixture, read_from_block_hash_history_contract)
         Transaction const tx{};
         BlockHeader const header = {.number = window_size};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
         BlockHashBufferFinalized const buffer{};
 
@@ -324,7 +324,7 @@ TEST_F(BlockHistoryFixture, read_write_block_hash_history_contract)
         Transaction const tx{};
         BlockHeader const header = {.number = block_number};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
         BlockHashBufferFinalized const buffer{};
 
@@ -372,7 +372,7 @@ TEST_F(BlockHistoryFixture, read_write_block_hash_history_contract)
         Transaction const tx{};
         BlockHeader const header = {.number = current_block_number};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
         BlockHashBufferFinalized const buffer{};
 
@@ -471,7 +471,7 @@ TEST_F(BlockHistoryFixture, unauthorized_set)
         Transaction const tx{};
         BlockHeader const header = {.number = block_number};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
         BlockHashBufferFinalized const buffer{};
 
@@ -524,7 +524,7 @@ TEST_F(BlockHistoryFixture, unauthorized_set)
         Transaction const tx{};
         BlockHeader const header = {.number = current_block_number};
         evmc_tx_context const tx_context =
-            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id());
+            get_tx_context<Prague>(tx, sender, header, chain.get_chain_id(), 0);
         NoopCallTracer call_tracer{};
         BlockHashBufferFinalized const buffer{};
 

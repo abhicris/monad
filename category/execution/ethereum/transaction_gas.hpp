@@ -58,11 +58,12 @@ max_gas_cost(uint64_t const gas_limit, uint256_t const max_fee_per_gas) noexcept
     return intx::umul(uint256_t{gas_limit}, max_fee_per_gas);
 }
 
-template <Traits traits>
-uint256_t calc_blob_fee(Transaction const &, uint64_t) noexcept;
+uint256_t calc_blob_fee(
+    Transaction const &, uint64_t excess_blob_gas,
+    uint64_t base_fee_update_fraction) noexcept;
 
-template <Traits traits>
-uint256_t get_base_fee_per_blob_gas(uint64_t) noexcept;
+uint256_t get_base_fee_per_blob_gas(
+    uint64_t excess_blob_gas, uint64_t base_fee_update_fraction) noexcept;
 
 uint64_t get_total_blob_gas(Transaction const &) noexcept;
 

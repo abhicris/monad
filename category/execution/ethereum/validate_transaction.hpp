@@ -40,7 +40,8 @@ MONAD_NAMESPACE_BEGIN
 template <Traits traits>
 Result<void> static_validate_transaction(
     Transaction const &, std::optional<uint256_t> const &base_fee_per_gas,
-    std::optional<uint64_t> const &excess_blob_gas, uint256_t const &chain_id);
+    std::optional<uint64_t> const &excess_blob_gas, uint256_t const &chain_id,
+    uint64_t base_fee_update_fraction);
 
 template <Traits traits>
 Result<void> validate_transaction(

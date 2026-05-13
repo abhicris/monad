@@ -203,20 +203,25 @@ static_validate_ommers(Chain const &chain, Block const &block)
 }
 
 template <Traits traits>
-constexpr Result<void> static_validate_4844(Block const &block)
+constexpr Result<void>
+static_validate_4844(Chain const &chain, Block const &block)
 {
     if constexpr (traits::evm_rev() >= EVMC_CANCUN) {
+        constexpr uint64_t GAS_PER_BLOB = 131072;
         uint64_t blob_gas_used = 0;
         for (auto const &tx : block.transactions) {
             if (tx.type == TransactionType::eip4844) {
                 blob_gas_used += get_total_blob_gas(tx);
             }
         }
-        // EIP-7691: Prague raises MAX_BLOB_GAS_PER_BLOCK from 786432 (6 blobs)
-        // to 1179648 (9 blobs) at the same time it raises the target.
-        constexpr uint64_t MAX_BLOB_GAS_PER_BLOCK =
-            (traits::evm_rev() >= EVMC_PRAGUE) ? 1179648 : 786432;
-        if (MONAD_UNLIKELY(blob_gas_used > MAX_BLOB_GAS_PER_BLOCK)) {
+        // The blob schedule (EIP-7691 at Prague; EIP-7892 BPO sub-forks at
+        // Fusaka onwards) sets the max blobs per block; the cap on blob gas
+        // is GAS_PER_BLOB * max.
+        auto const schedule = chain.get_blob_schedule(
+            block.header.number, block.header.timestamp);
+        uint64_t const max_blob_gas_per_block =
+            GAS_PER_BLOB * schedule.max_blobs;
+        if (MONAD_UNLIKELY(blob_gas_used > max_blob_gas_per_block)) {
             return BlockError::GasAboveLimit;
         }
         if (MONAD_UNLIKELY(
@@ -244,7 +249,7 @@ static_validate_body(Chain const &chain, Block const &block)
     }
 
     BOOST_OUTCOME_TRY(static_validate_ommers<traits>(chain, block));
-    BOOST_OUTCOME_TRY(static_validate_4844<traits>(block));
+    BOOST_OUTCOME_TRY(static_validate_4844<traits>(chain, block));
 
     return success();
 }

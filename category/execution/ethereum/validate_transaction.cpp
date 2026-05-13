@@ -22,6 +22,7 @@
 #include <category/execution/ethereum/core/account.hpp>
 #include <category/execution/ethereum/core/transaction.hpp>
 #include <category/execution/ethereum/state3/state.hpp>
+#include <category/execution/ethereum/transaction_gas.hpp>
 #include <category/execution/ethereum/validate_transaction.hpp>
 #include <category/vm/evm/delegation.hpp>
 #include <category/vm/evm/explicit_traits.hpp>
@@ -49,7 +50,8 @@ using BOOST_OUTCOME_V2_NAMESPACE::success;
 template <Traits traits>
 Result<void> static_validate_transaction(
     Transaction const &tx, std::optional<uint256_t> const &base_fee_per_gas,
-    std::optional<uint64_t> const &excess_blob_gas, uint256_t const &chain_id)
+    std::optional<uint64_t> const &excess_blob_gas, uint256_t const &chain_id,
+    uint64_t const base_fee_update_fraction)
 {
     static_assert(traits::evm_rev() > EVMC_HOMESTEAD);
 
@@ -191,8 +193,8 @@ Result<void> static_validate_transaction(
 
             if (MONAD_UNLIKELY(
                     tx.max_fee_per_blob_gas <
-                    get_base_fee_per_blob_gas<traits>(
-                        excess_blob_gas.value()))) {
+                    get_base_fee_per_blob_gas(
+                        excess_blob_gas.value(), base_fee_update_fraction))) {
                 return TransactionError::GasLimitOverflow;
             }
         }

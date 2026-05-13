@@ -33,7 +33,7 @@ MONAD_NAMESPACE_BEGIN
 template <Traits traits>
 evmc_tx_context get_tx_context(
     Transaction const &tx, Address const &sender, BlockHeader const &hdr,
-    uint256_t const &chain_id)
+    uint256_t const &chain_id, uint64_t const base_fee_update_fraction)
 {
     return {
         .tx_gas_price = to_bytes(to_big_endian(
@@ -49,8 +49,8 @@ evmc_tx_context get_tx_context(
         .chain_id = to_bytes(to_big_endian(chain_id)),
         .block_base_fee =
             to_bytes(to_big_endian(hdr.base_fee_per_gas.value_or(0))),
-        .blob_base_fee = to_bytes(to_big_endian(
-            get_base_fee_per_blob_gas<traits>(hdr.excess_blob_gas.value_or(0)))),
+        .blob_base_fee = to_bytes(to_big_endian(get_base_fee_per_blob_gas(
+            hdr.excess_blob_gas.value_or(0), base_fee_update_fraction))),
         .blob_hashes = tx.blob_versioned_hashes.data(),
         .blob_hashes_count = tx.blob_versioned_hashes.size(),
         .initcodes = nullptr, // TODO

@@ -15,6 +15,7 @@
 
 #include <category/core/config.hpp>
 #include <category/core/hex.hpp>
+#include <category/execution/ethereum/chain/chain.hpp>
 #include <category/execution/ethereum/chain/hive_net.hpp>
 #include <category/execution/ethereum/chain/hive_net_alloc.hpp>
 
@@ -65,6 +66,19 @@ evmc_revision HiveNet::get_revision(
         return EVMC_TANGERINE_WHISTLE;
     }
     return EVMC_HOMESTEAD;
+}
+
+BlobSchedule
+HiveNet::get_blob_schedule(uint64_t const, uint64_t const timestamp) const
+{
+    // hive uses Cancun and Prague schedules without BPO sub-forks.
+    if (timestamp >= 450) {
+        return {6, 9, 5007716};
+    }
+    if (timestamp >= 420) {
+        return {3, 6, 3338477};
+    }
+    return {0, 0, 1};
 }
 
 GenesisState HiveNet::get_genesis_state() const

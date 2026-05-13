@@ -48,6 +48,6 @@ inline constexpr evmc_tx_context EMPTY_TX_CONTEXT{
 template <Traits traits>
 evmc_tx_context get_tx_context(
     Transaction const &, Address const &sender, BlockHeader const &,
-    uint256_t const &chain_id);
+    uint256_t const &chain_id, uint64_t base_fee_update_fraction);
 
 MONAD_NAMESPACE_END

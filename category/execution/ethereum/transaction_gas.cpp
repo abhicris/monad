@@ -210,31 +210,25 @@ uint256_t calculate_txn_award(
 
 EXPLICIT_TRAITS(calculate_txn_award);
 
-template <Traits traits>
-uint256_t
-calc_blob_fee(Transaction const &tx, uint64_t const excess_blob_gas) noexcept
+uint256_t calc_blob_fee(
+    Transaction const &tx, uint64_t const excess_blob_gas,
+    uint64_t const base_fee_update_fraction) noexcept
 {
-    return get_base_fee_per_blob_gas<traits>(excess_blob_gas) *
+    return get_base_fee_per_blob_gas(
+               excess_blob_gas, base_fee_update_fraction) *
            get_total_blob_gas(tx);
 }
 
-EXPLICIT_TRAITS(calc_blob_fee);
-
-template <Traits traits>
-uint256_t get_base_fee_per_blob_gas(uint64_t const excess_blob_gas) noexcept
+uint256_t get_base_fee_per_blob_gas(
+    uint64_t const excess_blob_gas,
+    uint64_t const base_fee_update_fraction) noexcept
 {
     constexpr uint256_t MIN_BASE_FEE_PER_BLOB_GAS = 1;
-    // EIP-7691: Prague raises BLOB_BASE_FEE_UPDATE_FRACTION from 3338477
-    // (Cancun) to 5007716, slowing the price response to demand.
-    constexpr uint256_t BLOB_BASE_FEE_UPDATE_FRACTION =
-        (traits::evm_rev() >= EVMC_PRAGUE) ? 5007716 : 3338477;
     return fake_exponential(
         MIN_BASE_FEE_PER_BLOB_GAS,
         uint256_t{excess_blob_gas},
-        BLOB_BASE_FEE_UPDATE_FRACTION);
+        uint256_t{base_fee_update_fraction});
 }
-
-EXPLICIT_TRAITS(get_base_fee_per_blob_gas);
 
 uint64_t get_total_blob_gas(Transaction const &tx) noexcept
 {
