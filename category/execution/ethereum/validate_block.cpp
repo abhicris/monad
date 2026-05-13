@@ -212,7 +212,10 @@ constexpr Result<void> static_validate_4844(Block const &block)
                 blob_gas_used += get_total_blob_gas(tx);
             }
         }
-        constexpr uint64_t MAX_BLOB_GAS_PER_BLOCK = 786432;
+        // EIP-7691: Prague raises MAX_BLOB_GAS_PER_BLOCK from 786432 (6 blobs)
+        // to 1179648 (9 blobs) at the same time it raises the target.
+        constexpr uint64_t MAX_BLOB_GAS_PER_BLOCK =
+            (traits::evm_rev() >= EVMC_PRAGUE) ? 1179648 : 786432;
         if (MONAD_UNLIKELY(blob_gas_used > MAX_BLOB_GAS_PER_BLOCK)) {
             return BlockError::GasAboveLimit;
         }

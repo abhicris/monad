@@ -49,9 +49,12 @@ uint256_t EthereumMainnet::get_chain_id() const
 evmc_revision EthereumMainnet::get_revision(
     uint64_t const block_number, uint64_t const timestamp) const
 {
-    // TODO: update to include Prague once we can replay those blocks
-
-    if (MONAD_LIKELY(timestamp >= 1710338135)) {
+    // Prague (Pectra) activation timestamp on mainnet:
+    //   1746612311 = 2025-05-07 10:05:11 UTC (block 22431084)
+    if (timestamp >= 1746612311) {
+        return EVMC_PRAGUE;
+    }
+    else if (MONAD_LIKELY(timestamp >= 1710338135)) {
         return EVMC_CANCUN;
     }
     else if (timestamp >= 1681338455) {

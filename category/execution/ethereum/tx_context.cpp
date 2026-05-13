@@ -50,7 +50,7 @@ evmc_tx_context get_tx_context(
         .block_base_fee =
             to_bytes(to_big_endian(hdr.base_fee_per_gas.value_or(0))),
         .blob_base_fee = to_bytes(to_big_endian(
-            get_base_fee_per_blob_gas(hdr.excess_blob_gas.value_or(0)))),
+            get_base_fee_per_blob_gas<traits>(hdr.excess_blob_gas.value_or(0)))),
         .blob_hashes = tx.blob_versioned_hashes.data(),
         .blob_hashes_count = tx.blob_versioned_hashes.size(),
         .initcodes = nullptr, // TODO

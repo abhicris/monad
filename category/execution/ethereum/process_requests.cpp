@@ -13,9 +13,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <category/core/bytes.hpp>
 #include <category/execution/ethereum/block_hash_buffer.hpp>
 #include <category/execution/ethereum/chain/chain.hpp>
 #include <category/execution/ethereum/core/block.hpp>
+#include <category/execution/ethereum/core/receipt.hpp>
 #include <category/execution/ethereum/core/transaction.hpp>
 #include <category/execution/ethereum/evmc_host.hpp>
 #include <category/execution/ethereum/process_requests.hpp>
@@ -31,6 +33,9 @@
 #include <boost/outcome/success_failure.hpp>
 #include <boost/outcome/try.hpp>
 #include <intx/intx.hpp>
+
+#include <cstddef>
+#include <span>
 
 using BOOST_OUTCOME_V2_NAMESPACE::success;
 
@@ -67,7 +72,8 @@ Result<byte_string> system_call(
         .block_base_fee =
             to_bytes(to_big_endian(header.base_fee_per_gas.value_or(0))),
         .blob_base_fee = to_bytes(to_big_endian(
-            get_base_fee_per_blob_gas(header.excess_blob_gas.value_or(0)))),
+            get_base_fee_per_blob_gas<traits>(
+                header.excess_blob_gas.value_or(0)))),
         .blob_hashes = nullptr,
         .blob_hashes_count = 0,
         .initcodes = nullptr,
@@ -125,8 +131,83 @@ Result<byte_string> system_call(
         result.output_data, result.output_data + result.output_size);
 }
 
+// EIP-6110 mainnet deposit contract.
+// TODO: lift to Chain virtual once non-mainnet networks are exercised.
+constexpr auto DEPOSIT_CONTRACT_ADDRESS =
+    0x00000000219ab540356cbb839cbe05303d7705fa_address;
+
+// keccak256("DepositEvent(bytes,bytes,bytes,bytes,bytes)")
+constexpr bytes32_t DEPOSIT_EVENT_TOPIC = bytes32_t{
+    0x649bbc62d0e31342afea4e5cd82d4049e7e1ee912fc0889aa790803be39038c5_bytes32};
+
+// Extract per-deposit request bytes from a single DepositEvent log's ABI data.
+// The deposit contract always emits the same fixed sizes, so the ABI layout is
+// constant; see EIP-6110.
+//
+// log.data layout (576 bytes):
+//   [  0.. 32) offset to pubkey            (=0xa0)
+//   [ 32.. 64) offset to withdrawal_creds  (=0x100)
+//   [ 64.. 96) offset to amount            (=0x140)
+//   [ 96..128) offset to signature         (=0x180)
+//   [128..160) offset to index             (=0x220)
+//   [160..192) pubkey length (=48)
+//   [192..240) pubkey (48 B)
+//   [240..256) pubkey padding
+//   [256..288) wc length (=32)
+//   [288..320) wc (32 B)
+//   [320..352) amount length (=8)
+//   [352..360) amount (8 B, little-endian)
+//   [360..384) amount padding
+//   [384..416) signature length (=96)
+//   [416..512) signature (96 B)
+//   [512..544) index length (=8)
+//   [544..552) index (8 B, little-endian)
+//   [552..576) index padding
+//
+// EIP-6110 deposit request (192 B):
+//   pubkey (48) || withdrawal_credentials (32) || amount (8 LE)
+//      || signature (96) || index (8 LE)
+bool append_deposit_from_log(byte_string &out, Receipt::Log const &log)
+{
+    constexpr size_t EXPECTED_DATA_LEN = 576;
+    if (MONAD_UNLIKELY(log.data.size() != EXPECTED_DATA_LEN)) {
+        return false;
+    }
+    auto const *d = log.data.data();
+    out.insert(out.end(), d + 192, d + 192 + 48); // pubkey
+    out.insert(out.end(), d + 288, d + 288 + 32); // withdrawal_credentials
+    out.insert(out.end(), d + 352, d + 352 + 8); // amount
+    out.insert(out.end(), d + 416, d + 416 + 96); // signature
+    out.insert(out.end(), d + 544, d + 544 + 8); // index
+    return true;
+}
+
+Result<byte_string>
+extract_deposit_requests(std::span<Receipt const> const receipts)
+{
+    byte_string out;
+    for (auto const &r : receipts) {
+        // Failed transactions still emit their logs in revert-cleared form,
+        // but the deposit contract's DepositEvent is only present on success
+        // (only successful txs append logs to the receipt); no special-case
+        // needed here.
+        for (auto const &log : r.logs) {
+            if (log.address != DEPOSIT_CONTRACT_ADDRESS) {
+                continue;
+            }
+            if (log.topics.empty() || log.topics[0] != DEPOSIT_EVENT_TOPIC) {
+                continue;
+            }
+            if (MONAD_UNLIKELY(!append_deposit_from_log(out, log))) {
+                return BlockError::InvalidRequestsHash;
+            }
+        }
+    }
+    return out;
+}
+
 bytes32_t compute_requests_hash(
-    byte_string const &withdrawal_output,
+    byte_string const &deposit_output, byte_string const &withdrawal_output,
     byte_string const &consolidation_output)
 {
     // at most 3 types * 32 bytes
@@ -148,8 +229,7 @@ bytes32_t compute_requests_hash(
         inner_hashes_len += 32;
     };
 
-    // TODO: EIP-6110 deposits
-    hash_request(0x00, {});
+    hash_request(0x00, deposit_output);
     hash_request(0x01, withdrawal_output);
     hash_request(0x02, consolidation_output);
 
@@ -165,8 +245,14 @@ MONAD_NAMESPACE_BEGIN
 template <Traits traits>
 Result<bytes32_t> process_requests(
     Chain const &chain, State &state, BlockHashBuffer const &block_hash_buffer,
-    BlockHeader const &header, ChainContext<traits> const &chain_ctx)
+    BlockHeader const &header, std::span<Receipt const> const receipts,
+    ChainContext<traits> const &chain_ctx)
 {
+    // EIP-6110: deposits are scraped from transaction receipt logs,
+    // not produced by a system call.
+    BOOST_OUTCOME_TRY(
+        auto const deposit_output, extract_deposit_requests(receipts));
+
     // EIP-7002
     constexpr auto WITHDRAWAL_REQUEST_ADDRESS =
         0x00000961ef480eb55e80d19ad83579a64c007002_address;
@@ -193,7 +279,8 @@ Result<bytes32_t> process_requests(
             CONSOLIDATION_REQUEST_ADDRESS,
             chain_ctx));
 
-    return compute_requests_hash(withdrawal_output, consolidation_output);
+    return compute_requests_hash(
+        deposit_output, withdrawal_output, consolidation_output);
 }
 
 EXPLICIT_EVM_TRAITS(process_requests);

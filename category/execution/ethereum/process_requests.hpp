@@ -21,15 +21,18 @@
 #include <category/execution/ethereum/chain/chain.hpp>
 #include <category/vm/evm/traits.hpp>
 
+#include <span>
+
 MONAD_NAMESPACE_BEGIN
 
 class BlockHashBuffer;
 class State;
 struct BlockHeader;
+struct Receipt;
 
 template <Traits traits>
 Result<bytes32_t> process_requests(
     Chain const &, State &, BlockHashBuffer const &, BlockHeader const &,
-    ChainContext<traits> const &);
+    std::span<Receipt const>, ChainContext<traits> const &);
 
 MONAD_NAMESPACE_END
