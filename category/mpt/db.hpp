@@ -28,6 +28,7 @@
 #include <category/mpt/find_request_sender.hpp>
 #include <category/mpt/nibbles_view.hpp>
 #include <category/mpt/node.hpp>
+#include <category/mpt/state_machine_kind.hpp>
 #include <category/mpt/traverse.hpp>
 #include <category/mpt/trie.hpp>
 #include <category/mpt/update.hpp>
@@ -236,6 +237,13 @@ public:
     // open_secondary_timeline return timeline_id::secondary. In-memory
     // Dbs are always primary.
     timeline_id tid() const;
+
+    // Returns the state_machine_kind stamped on this Db's bound timeline
+    // in db_metadata. On-disk Dbs read it from the metadata superblock;
+    // in-memory Dbs return the kind() of the StateMachine they were
+    // constructed with. A fresh on-disk timeline returns
+    // state_machine_kind::undefined until the first write stamps it.
+    state_machine_kind state_machine_type() const;
 
 private:
     friend struct test::DbAccessor;
