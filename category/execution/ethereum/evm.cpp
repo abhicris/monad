@@ -47,10 +47,7 @@ namespace
     bool sender_has_balance(State &state, evmc_message const &msg) noexcept
     {
         uint256_t const value = uint256_t::load_be(msg.value.bytes);
-        // for optimistic execution, we do NOT require the original balance to
-        // match exactly, just add a lower bound constraint to suffice for this
-        // debit
-        return state.record_balance_constraint_for_debit(msg.sender, value);
+        return state.check_min_balance(msg.sender, value);
     }
 
     template <Traits traits>
