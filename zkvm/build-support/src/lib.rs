@@ -23,7 +23,7 @@
 //! march/flags and a couple of linker args, handled here. Consumer build.rs
 //! files just call `Backend::Zisk.build_guest_lib()` (or `Sp1`).
 
-use std::{env, path::PathBuf};
+use std::{env, path::PathBuf, process::Command};
 
 // SP1 v6's RISC-V profile is rv64im (no atomics); ZisK's is rv64ima. The
 // default zkvm/ toolchain file picks rv64ima, so for SP1 we override the
@@ -88,6 +88,16 @@ impl Backend {
         if let Some(dir) = riscv_toolchain_dir(&target) {
             cfg.define("RISCV_TOOLCHAIN_DIR", &dir);
         }
+
+        // cmake-rs forces CMAKE_PREFIX_PATH="" (env) to keep host-build paths
+        // from leaking in; we still need find_package(Boost CONFIG) to locate
+        // the host BoostConfig.cmake (Boost.Outcome is the only header-only
+        // Boost piece we use). Pass it as a cmake variable instead, which
+        // takes precedence over the env wipe.
+        let prefix_path = env::var("CMAKE_PREFIX_PATH").unwrap_or_else(|_| {
+            "/usr".to_string()
+        });
+        cfg.define("CMAKE_PREFIX_PATH", &prefix_path);
 
         match self {
             Self::Zisk => {
@@ -160,4 +170,33 @@ fn riscv_toolchain_dir(target: &str) -> Option<String> {
         return None;
     }
     Some(bin.parent()?.to_string_lossy().into_owned())
+}
+
+// Path to the cross-compiler binary (e.g. riscv64-unknown-elf-gcc) for the
+// active TARGET. Resolved the same way cmake-rs would: CC_<sanitized-target>
+// env var (set by .cargo/config.toml) falling back to plain CC.
+fn cross_compiler() -> Option<PathBuf> {
+    let target = env::var("TARGET").ok()?;
+    let key = format!("CC_{}", target.replace('-', "_"));
+    let cc = env::var(&key).ok().or_else(|| env::var("CC").ok())?;
+    Some(PathBuf::from(cc))
+}
+
+// Resolve a toolchain-shipped archive to its absolute path via
+// `<cc> -print-file-name=<archive>`. GCC returns the input unchanged if it
+// can't find the file; we treat that as "not found" so callers can skip the
+// link directive instead of feeding the linker a relative filename.
+fn print_file_name(cc: &PathBuf, archive: &str) -> Option<String> {
+    let output = Command::new(cc)
+        .arg(format!("-print-file-name={}", archive))
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    if path == archive || path.is_empty() {
+        return None; // Compiler couldn't locate it.
+    }
+    Some(path)
 }

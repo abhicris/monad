@@ -49,6 +49,16 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
             "MONAD_COMPILER_TESTING is not supported in zkVM builds")
     endif()
 
+    # The riscv64-elf toolchain file specifies these as CMAKE_*_FLAGS_INIT,
+    # but cmake-rs (driving this cmake invocation from build.rs) overrides
+    # CMAKE_*_FLAGS with cc-rs's target-arch flags only — dropping the
+    # bare-metal / C++ABI knobs. Append them here so they're applied
+    # regardless of who set the initial flags.
+    string(APPEND CMAKE_C_FLAGS
+        " -mcmodel=medany -nostartfiles -nostdlib")
+    string(APPEND CMAKE_CXX_FLAGS
+        " -mcmodel=medany -nostartfiles -nostdlib++ -fno-exceptions -fno-rtti")
+
     set(_guest_target "monad-zkvm-guest-${MONAD_ZKVM_GUEST_TARGET}")
 
     # Repo + third-party paths.
@@ -68,7 +78,45 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
 
     # ---- Third-party dependencies (minimal for bare-metal) ----
 
+    # Boost.Outcome (header-only) is used via category/core/result.hpp.
+    # Mirror the host build's discovery (CMakeLists.txt:67) but without any
+    # compiled COMPONENTS — those won't link for RISC-V.
+    #
+    # The cross-compile toolchain sets CMAKE_SYSTEM_NAME=Generic, which
+    # disables CMAKE_LIBRARY_ARCHITECTURE; that means find_package won't
+    # search the Ubuntu multi-arch path /usr/lib/x86_64-linux-gnu/cmake/Boost-*
+    # where the system BoostConfig.cmake actually lives. Locate it ourselves
+    # and set Boost_DIR before delegating to find_package.
+    if(NOT DEFINED Boost_DIR)
+        file(GLOB _boost_cmake_dirs
+            "/usr/lib/x86_64-linux-gnu/cmake/Boost-*"
+            "/usr/lib/cmake/Boost-*"
+            "/usr/lib64/cmake/Boost-*"
+            "/usr/local/lib/cmake/Boost-*")
+        foreach(_d IN LISTS _boost_cmake_dirs)
+            if(EXISTS "${_d}/BoostConfig.cmake")
+                set(Boost_DIR "${_d}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    find_package(Boost CONFIG REQUIRED)
+    # Boost::headers's INTERFACE_INCLUDE_DIRECTORIES is /usr/include — that
+    # dir contains glibc headers (<stdint.h>, <linux/types.h>) that would
+    # hijack the RISC-V cross-toolchain's own copies if searched before them.
+    # Even -isystem puts the path before the compiler's built-in dirs, so use
+    # -idirafter to search /usr/include *last* — only <boost/...> resolves
+    # from there since the cross-toolchain doesn't ship Boost.
+    get_target_property(_boost_inc Boost::headers INTERFACE_INCLUDE_DIRECTORIES)
+
     add_subdirectory("${THIRD_PARTY_DIR}/unordered_dense" unordered_dense)
+
+    # komihash — header-only, used by category/core/bytes_hash_compare.hpp.
+    # Mirrors root CMakeLists.txt:138.
+    if(NOT TARGET komihash)
+        add_library(komihash INTERFACE)
+        target_include_directories(komihash INTERFACE "${THIRD_PARTY_DIR}/komihash")
+    endif()
 
     set(EVMC_INCLUDE_DIR "${THIRD_PARTY_DIR}/evmc/include")
     add_library(evmc INTERFACE)
@@ -117,18 +165,29 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     file(MAKE_DIRECTORY "${_newlib_dir}")
 
     if(EXISTS "${_libc_a}")
-        execute_process(
-            COMMAND ${CMAKE_AR} x "${_libc_a}" "libc_a-setjmp.o"
-            WORKING_DIRECTORY "${_newlib_dir}"
+        # Extract objects we need from newlib's libc.a. Listed individually
+        # rather than -all-extract so we don't drag in heavy initialisation
+        # objects (atexit, malloc, syscalls) that the zkVM stubs replace.
+        # Add more here as the link surface grows; each entry is the object
+        # file name inside libc.a as produced by `ar t`.
+        set(_libc_obj_names
+            "libc_a-setjmp.o"
+            "libc_a-strcmp.o"
         )
+        foreach(_obj IN LISTS _libc_obj_names)
+            execute_process(
+                COMMAND ${CMAKE_AR} x "${_libc_a}" "${_obj}"
+                WORKING_DIRECTORY "${_newlib_dir}"
+            )
+        endforeach()
         file(GLOB _libc_objs "${_newlib_dir}/*.o")
         if(NOT _libc_objs)
             message(FATAL_ERROR
-                "Failed to extract setjmp/longjmp objects from ${_libc_a}")
+                "Failed to extract any objects from ${_libc_a}")
         endif()
     else()
         message(FATAL_ERROR
-            "libc.a not found via compiler query; setjmp/longjmp will be missing")
+            "libc.a not found via compiler query")
     endif()
 
     # ---- Bare-metal libc / libstdc++ stubs ----
@@ -140,10 +199,38 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     monad_compile_options(monad-zkvm-core)
     monad_riscv_compile_options(monad-zkvm-core)
 
+    # ---- category/core subset ----
+    # zkVM-compatible mirror of the host's monad_core. The host target is
+    # heavy (Boost::context, stacktrace, fiber, event ring, Linux I/O) and
+    # can't add_subdirectory cleanly on RISC-V, so we build an OBJECT lib
+    # with just the symbols the guest actually links against, sourcing
+    # mirrors from zkvm/category/core/ where the host TU isn't bare-metal
+    # safe (e.g. assert.c, which calls POSIX write / strlcpy on the host).
+    add_library(monad-core OBJECT
+        "${MONAD_ROOT}/zkvm/category/core/assert.c"
+        "${MONAD_ROOT}/category/core/rlp/decode_error.cpp"
+    )
+    monad_compile_options(monad-core)
+    monad_riscv_compile_options(monad-core)
+    # decode_error.cpp pulls boost/outcome/experimental/status-code/...
+    target_compile_options(monad-core PUBLIC "-idirafter${_boost_inc}")
+
     # ---- Final guest static archive ----
 
+    # TODO: replace the loose `category/...` source listings below with
+    # add_subdirectory(...) of properly-scoped sibling libraries (e.g.
+    # monad_execution_ethereum_zkvm, monad_core_zkvm) that drop the host-
+    # only sources and apply monad_riscv_compile_options, mirroring how
+    # monad-vm-{evm,runtime,interpreter} are pulled in above as
+    # $<TARGET_OBJECTS:...>. Listing individual .cpp files here is a Phase
+    # 2/3 stopgap; Phase 5 of the plan factors them into the proper
+    # cross-compile libraries.
     add_library(${_guest_target} STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/ffi.cpp"
+        "${MONAD_ROOT}/category/execution/ethereum/core/rlp/account_rlp.cpp"
+        "${MONAD_ROOT}/category/execution/ethereum/db/partial_trie_db.cpp"
+        "${MONAD_ROOT}/category/execution/ethereum/rlp/execution_witness.cpp"
+        $<TARGET_OBJECTS:monad-core>
         $<TARGET_OBJECTS:monad-zkvm-core>
         $<TARGET_OBJECTS:monad-vm-evm>
         $<TARGET_OBJECTS:monad-vm-runtime>
@@ -152,6 +239,10 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     )
     monad_compile_options(${_guest_target})
     monad_riscv_compile_options(${_guest_target})
+    target_link_libraries(${_guest_target}
+        PUBLIC evmc unordered_dense komihash)
+    target_compile_options(${_guest_target}
+        PUBLIC "-idirafter${_boost_inc}")
 
 else()
     # ---- Host x86 mode ----

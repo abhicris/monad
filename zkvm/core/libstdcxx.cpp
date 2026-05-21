@@ -21,6 +21,8 @@
 #include <zkvm/core/zkvm_exit.h>
 
 #include <cstddef>
+#include <memory>
+#include <typeinfo>
 
 extern "C" void *sys_alloc_aligned(std::size_t bytes, std::size_t align);
 
@@ -55,18 +57,23 @@ void operator delete(void *, std::size_t) noexcept {}
 
 void operator delete[](void *, std::size_t) noexcept {}
 
-namespace std
+// std::terminate() and the rest of the C++ ABI runtime (__cxa_throw,
+// __cxa_allocate_exception, std::exception's dtor / vtable,
+// __gxx_personality_v0, _Unwind_Resume) come from libsupc++ + libgcc —
+// linked back in by zkvm/build-support since the toolchain file uses
+// -nostdlib++. See the explanation in zkvm/build-support/src/lib.rs.
+//
+// All of those error paths bottom out in abort() — libsupc++'s default
+// terminate_handler calls it, GCC's stack protector calls it, etc.
+// Newlib's bare-metal abort() ultimately calls _exit() which expects a
+// host kernel that the zkVM doesn't have. Route the chain into our
+// backend exit hook so every unrecoverable C++ ABI failure surfaces as a
+// clean zkvm_exit(1) (= failed proof) rather than a hang/trap.
+extern "C" [[noreturn]] void abort() noexcept
 {
-    [[noreturn]] void terminate() noexcept
-    {
-        zkvm_exit(1);
-    }
+    zkvm_exit(1);
 }
 
-// Static-storage-duration destructors get registered through __cxa_atexit
-// at construction time. The bare-metal zkVM exits via syscall_halt and
-// never runs these callbacks, so the registration itself is a no-op.
-// __dso_handle is referenced by __cxa_atexit calls the compiler emits.
 extern "C"
 {
 void *__dso_handle = nullptr;
@@ -75,4 +82,27 @@ int __cxa_atexit(void (*)(void *), void *, void *)
 {
     return 0;
 }
+}
+
+namespace std
+{
+    [[noreturn]] void terminate() noexcept
+    {
+        zkvm_exit(1);
+    }
+
+    [[noreturn]] void __throw_length_error(char const *)
+    {
+        zkvm_exit(1);
+    }
+
+    [[noreturn]] void __throw_logic_error(char const *)
+    {
+        zkvm_exit(1);
+    }
+
+    bool _Sp_make_shared_tag::_S_eq(type_info const &) noexcept
+    {
+        return false;
+    }
 }

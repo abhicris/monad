@@ -12,3 +12,8 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Replace tiny-keccak's portable keccakf with SP1's syscall_keccak_permute.
+# Reference: https://github.com/succinctlabs/sp1-keccak-preimage
+[patch.crates-io]
+tiny-keccak = { git = "https://github.com/sp1-patches/tiny-keccak", tag = "patch-2.0.2-sp1-6.2.0" }

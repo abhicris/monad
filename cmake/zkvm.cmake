@@ -36,6 +36,9 @@ function(monad_riscv_compile_options target)
     # GCC 15+ checks uninstantiated template bodies for errors
     # (-Wtemplate-body). This fires on constexpr-guarded AVX2 code paths
     # that are never instantiated on non-x86 targets.
+    # Gated on COMPILE_LANGUAGE:CXX — the flag is C++-only; applying it to
+    # C TUs (e.g. assert.c) makes GCC emit a `command-line option ... is
+    # valid for C++/ObjC++ but not for C` error under -Werror.
     target_compile_options(
         ${target} PRIVATE
         $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-template-body>)

@@ -44,6 +44,25 @@ pub unsafe extern "C" fn write_output(output: *const u8, size: usize) {
     sp1_zkvm::io::commit_slice(slice);
 }
 
+// zkvm_keccak256: standardized zkVM accelerator API for keccak-256 (see
+// zkvm/core/zkvm_accelerators.h). ZisK provides this natively; for SP1 we
+// shim it with tiny-keccak. Performance can be improved later by patching
+// tiny-keccak to lower its keccakf to sp1's syscall_keccak_permute.
+#[no_mangle]
+pub unsafe extern "C" fn zkvm_keccak256(
+    data: *const u8,
+    len: usize,
+    output: *mut u8,
+) -> i32 {
+    use tiny_keccak::{Hasher, Keccak};
+    let input = core::slice::from_raw_parts(data, len);
+    let out = core::slice::from_raw_parts_mut(output, 32);
+    let mut hasher = Keccak::v256();
+    hasher.update(input);
+    hasher.finalize(out);
+    0 // ZKVM_EOK
+}
+
 extern "C" {
     fn monad_zkvm_execute_witness();
 }

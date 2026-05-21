@@ -21,16 +21,16 @@
 #ifndef ZKVM_EXIT_H
 #define ZKVM_EXIT_H
 
-[[noreturn]] void syscall_halt(unsigned char exit_code);
-
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
+[[noreturn]] void syscall_halt(unsigned char exit_code);
+
 [[noreturn, gnu::always_inline]] inline void zkvm_exit(int status)
 {
-    syscall_halt(static_cast<unsigned char>(status));
+    syscall_halt((unsigned char)status);
 }
 
 #ifdef __cplusplus
