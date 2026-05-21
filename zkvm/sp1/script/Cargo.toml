@@ -1,0 +1,13 @@
+[package]
+name = "monad-zkvm-sp1-script"
+description = "Host driver and prover for the monad SP1 witness-execution guest"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sp1-sdk = "6.2.1"
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[build-dependencies]
+sp1-build = "6.2.1"

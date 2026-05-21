@@ -16,10 +16,23 @@
 # Helpers used by zkvm/CMakeLists.txt. Expects MONAD_ROOT to be set by the
 # caller before invoking the functions below that use it.
 
-# Apply the zkVM-specific compile options (warning suppressions, mirror
-# include path, preprocessor definitions) to a target that has already had
-# monad_compile_options applied.
-function(monad_zkvm_compile_options target)
+# Apply RISC-V cross-compile compile options (warning suppressions, mirror
+# include paths, bare-metal preprocessor definitions) to a target that has
+# already had monad_compile_options applied. Only called in cross-compile
+# mode — the x86 host build of monad-zkvm-guest-x86 doesn't need this.
+#
+# Requires MONAD_ZKVM_BACKEND_INCLUDE_DIR to be set by the caller to the
+# path of the per-backend mirror tree (zkvm/zisk/ or zkvm/sp1/). That mirror
+# supplies the right zkvm/core/zkvm_exit.h via BEFORE-include shadowing,
+# replacing the old MONAD_ZKVM_${BACKEND} preprocessor branch.
+function(monad_riscv_compile_options target)
+    if(NOT DEFINED MONAD_ZKVM_BACKEND_INCLUDE_DIR)
+        message(FATAL_ERROR
+            "monad_riscv_compile_options(${target}): "
+            "MONAD_ZKVM_BACKEND_INCLUDE_DIR must be set "
+            "(path to zkvm/zisk/ or zkvm/sp1/)")
+    endif()
+
     # GCC 15+ checks uninstantiated template bodies for errors
     # (-Wtemplate-body). This fires on constexpr-guarded AVX2 code paths
     # that are never instantiated on non-x86 targets.
@@ -27,7 +40,13 @@ function(monad_zkvm_compile_options target)
         ${target} PRIVATE
         $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-template-body>)
 
-    target_include_directories(${target} BEFORE PUBLIC "${ZKVM_INCLUDE_DIR}")
+    # Per-backend mirror (zkvm/zisk/ or zkvm/sp1/) takes priority over the
+    # shared shadow tree (zkvm/) for files that exist in both — notably
+    # zkvm/core/zkvm_exit.h, which lives only in the per-backend dirs.
+    target_include_directories(${target}
+        BEFORE PUBLIC "${ZKVM_INCLUDE_DIR}")
+    target_include_directories(${target}
+        BEFORE PUBLIC "${MONAD_ZKVM_BACKEND_INCLUDE_DIR}")
     target_include_directories(${target} PUBLIC "${MONAD_ROOT}")
 
     # NDEBUG: bare-metal zkVM has no libc, so __assert_func is missing.
@@ -35,8 +54,7 @@ function(monad_zkvm_compile_options target)
     # (zkvm/core/libc.cpp) provides aligned_alloc; without it,
     # <cstdlib> does not expose std::aligned_alloc under newlib.
     target_compile_definitions(${target} PUBLIC
-        NDEBUG _GLIBCXX_HAVE_ALIGNED_ALLOC
-        "MONAD_ZKVM_${_ZKVM_BACKEND_UPPER}")
+        NDEBUG _GLIBCXX_HAVE_ALIGNED_ALLOC)
 endfunction()
 
 # Remove entries from a target's SOURCES whose path ends with one of the

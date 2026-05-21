@@ -1,0 +1,8 @@
+# Toolchain pointers for the SP1 v6 target (riscv64im-succinct-zkvm-elf).
+# Picked up by the cc / cmake crates inside build.rs.
+# Adjust to match the local riscv64-unknown-elf toolchain location.
+
+[env]
+CC_riscv64im_succinct_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-gcc"
+CXX_riscv64im_succinct_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-g++"
+AR_riscv64im_succinct_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-ar"

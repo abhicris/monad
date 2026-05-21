@@ -1,0 +1,8 @@
+# Toolchain pointers for the ZisK target (riscv64ima-zisk-zkvm-elf).
+# These are picked up by the cc / cmake crates inside build.rs.
+# Adjust to match the local riscv64-unknown-elf toolchain location.
+
+[env]
+CC_riscv64ima_zisk_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-gcc"
+CXX_riscv64ima_zisk_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-g++"
+AR_riscv64ima_zisk_zkvm_elf = "/home/sbal/riscv_gcc/bin/riscv64-unknown-elf-ar"

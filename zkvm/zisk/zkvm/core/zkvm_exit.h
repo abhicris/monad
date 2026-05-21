@@ -13,12 +13,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+// ZisK-backend zkvm_exit. Selected by guest/CMakeLists.txt adding
+// zkvm/zisk/ BEFORE the shared include path, so <zkvm/core/zkvm_exit.h>
+// resolves here for the ZisK cross-compile only.
+
 #ifndef ZKVM_EXIT_H
 #define ZKVM_EXIT_H
-
-#if defined(MONAD_ZKVM_SP1)
-[[noreturn]] void syscall_halt(unsigned char exit_code);
-#endif
 
 #ifdef __cplusplus
 extern "C"
@@ -27,18 +27,10 @@ extern "C"
 
 [[noreturn]] inline void zkvm_exit(int status)
 {
-#if defined(MONAD_ZKVM_ZISK)
-    // ZisK: ecall with syscall number 93
     register int a0 __asm__("a0") = status;
     register int a7 __asm__("a7") = 93;
     __asm__ volatile("ecall" : : "r"(a0), "r"(a7));
     __builtin_unreachable();
-#elif defined(MONAD_ZKVM_SP1)
-    syscall_halt((unsigned char)status);
-#else
-    #error                                                                     \
-        "No zkVM exit backend defined (expected MONAD_ZKVM_ZISK or MONAD_ZKVM_SP1)"
-#endif
 }
 
 #ifdef __cplusplus

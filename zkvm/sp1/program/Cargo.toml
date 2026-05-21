@@ -1,0 +1,11 @@
+[package]
+name = "monad-zkvm-sp1-program"
+description = "Monad witness-execution guest for SP1"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sp1-zkvm = "6.2.1"
+
+[build-dependencies]
+monad-zkvm-build-support = { path = "../../build-support" }

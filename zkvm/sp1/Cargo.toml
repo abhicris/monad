@@ -1,0 +1,14 @@
+[workspace]
+members = ["program", "script"]
+resolver = "2"
+
+# This workspace is intentionally split from the main monad cargo workspace
+# at /rust: the program crate cross-builds for riscv64im-succinct-zkvm-elf
+# under SP1's custom rust-toolchain, and the script crate pulls sp1-sdk
+# which conflicts with the host-side dependency graph.
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

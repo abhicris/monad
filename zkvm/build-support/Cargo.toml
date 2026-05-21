@@ -1,0 +1,14 @@
+[package]
+name = "monad-zkvm-build-support"
+description = "Shared build.rs helper for the monad ZisK / SP1 guest crates"
+version = "0.1.0"
+edition = "2021"
+
+# Standalone so it stays out of both the zisk and sp1 cargo workspaces.
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+cmake = "0.1"
