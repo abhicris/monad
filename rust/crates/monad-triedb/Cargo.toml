@@ -11,10 +11,10 @@ bench = false
 [dependencies]
 monad-cxx = { workspace = true }
 
+cxx = { workspace = true }
 futures = { workspace = true }
+paste = { workspace = true }
 tracing = { workspace = true }
 
 [build-dependencies]
-monad-build = { workspace = true, features = ["cmake", "metadata"] }
-
-bindgen = { workspace = true }
+monad-build = { workspace = true, features = ["cmake", "cxx", "metadata"] }

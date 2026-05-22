@@ -15,112 +15,85 @@
 
 #pragma once
 
-#include <category/execution/ethereum/core/base_ctypes.h>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <vector>
 
-#ifdef __cplusplus
-extern "C"
+#include "rust/cxx.h"
+
+#include <category/execution/monad/staking/read_valset.hpp>
+#include <category/mpt/db.hpp>
+#include <category/mpt/node_cursor.hpp>
+
+namespace monad::rust
 {
-#endif
+    struct Context;
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
+    struct TriedbRoInner
+    {
+        monad::mpt::AsyncIOContext io_ctx;
+        monad::mpt::Db db;
+        monad::mpt::AsyncContext async_ctx;
 
-typedef struct TriedbRoInner TriedbRoInner;
+        explicit TriedbRoInner(
+            std::vector<std::filesystem::path> dbname_paths,
+            uint64_t const node_lru_max_mem,
+            bool const disable_mismatching_storage_pool_check)
+            : io_ctx(monad::mpt::ReadOnlyOnDiskDbConfig{
+                  .disable_mismatching_storage_pool_check =
+                      disable_mismatching_storage_pool_check,
+                  .dbname_paths = std::move(dbname_paths)})
+            , db(io_ctx)
+            , async_ctx(db, node_lru_max_mem)
+        {
+        }
+    };
 
-int triedb_open(
-    char const *dbdirpath, TriedbRoInner **, uint64_t node_lru_max_mem);
-int triedb_close(TriedbRoInner *);
+    std::unique_ptr<TriedbRoInner> triedb_open(
+        ::rust::Str dbdirpath, uint64_t node_lru_max_mem,
+        bool disable_mismatching_storage_pool_check);
 
-// returns -1 if key not found
-// if >= 0, returns length of value
-int triedb_read(
-    TriedbRoInner *, uint8_t const *key, uint8_t key_len_nibbles,
-    uint8_t const **value, uint64_t block_id);
+    size_t
+    triedb_poll(TriedbRoInner &inner, bool const blocking, size_t const count);
 
-typedef void (*triedb_async_read_callback_fn)(
-    uint8_t const *value, int length, void *user);
-// calls (*completed) when read is
-// complete. length is -1 if key not
-// found. If >=0, returns length of
-// value. Call triedb_finalize when
-// done with the value.
-void triedb_async_read(
-    TriedbRoInner *, uint8_t const *key, uint8_t key_len_nibbles,
-    uint64_t block_id, triedb_async_read_callback_fn callback, void *user);
+    uint64_t triedb_latest_proposed_version(TriedbRoInner const &inner);
+    uint64_t triedb_latest_voted_version(TriedbRoInner const &inner);
+    uint64_t triedb_latest_finalized_version(TriedbRoInner const &inner);
+    uint64_t triedb_latest_verified_version(TriedbRoInner const &inner);
+    uint64_t triedb_earliest_version(TriedbRoInner const &inner);
+    uint64_t triedb_latest_version(TriedbRoInner const &inner);
 
-// traverse the trie.
-enum triedb_async_traverse_callback
-{
-    triedb_async_traverse_callback_value,
-    triedb_async_traverse_callback_finished_normally,
-    triedb_async_traverse_callback_finished_early
-};
+    monad::bytes32_t
+    triedb_latest_proposed_block_id(TriedbRoInner const &inner);
+    monad::bytes32_t triedb_latest_voted_block_id(TriedbRoInner const &inner);
 
-typedef void (*triedb_async_traverse_callback_fn)(
-    enum triedb_async_traverse_callback kind, void *context,
-    uint8_t const *path, size_t path_len, uint8_t const *value,
-    size_t value_len);
-bool triedb_traverse(
-    TriedbRoInner *, uint8_t const *key, uint8_t key_len_nibbles,
-    uint64_t block_id, void *context,
-    triedb_async_traverse_callback_fn callback);
-void triedb_async_traverse(
-    TriedbRoInner *, uint8_t const *key, uint8_t key_len_nibbles,
-    uint64_t block_id, void *context,
-    triedb_async_traverse_callback_fn callback);
-void triedb_async_ranged_get(
-    TriedbRoInner *, uint8_t const *prefix_key, uint8_t prefix_len_nibbles,
-    uint8_t const *min_key, uint8_t min_len_nibbles, uint8_t const *max_key,
-    uint8_t max_len_nibbles, uint64_t block_id, void *context,
-    triedb_async_traverse_callback_fn callback);
-// pumps async reads, processing no
-// more than count maximum, returning
-// how many were processed.
-size_t triedb_poll(TriedbRoInner *, bool blocking, size_t count);
-int triedb_finalize(uint8_t const *value);
+    ::rust::Slice<uint8_t const>
+    node_cursor_value(monad::mpt::NodeCursor const &cursor);
 
-// returns MAX if doesn't exist
-uint64_t triedb_latest_proposed_version(TriedbRoInner *);
-// returns all-zeros if doesn't exist
-monad_c_bytes32 triedb_latest_proposed_block_id(TriedbRoInner *);
-// returns MAX if doesn't exist
-uint64_t triedb_latest_voted_version(TriedbRoInner *);
-// returns all-zeros if doesn't exist
-monad_c_bytes32 triedb_latest_voted_block_id(TriedbRoInner *);
-// returns MAX if doesn't exist
-uint64_t triedb_latest_finalized_version(TriedbRoInner *);
-// returns MAX if doesn't exist
-uint64_t triedb_latest_verified_version(TriedbRoInner *);
+    std::unique_ptr<monad::mpt::NodeCursor> triedb_read(
+        TriedbRoInner const &inner, ::rust::Slice<uint8_t const> const key,
+        uint8_t const key_len_nibbles, uint64_t const block_id);
 
-// returns MAX if doesn't exist
-uint64_t triedb_earliest_version(TriedbRoInner *);
-// returns MAX if doesn't exist
-uint64_t triedb_latest_version(TriedbRoInner *);
+    void triedb_async_read(
+        TriedbRoInner &inner, ::rust::Slice<uint8_t const> key,
+        uint8_t key_len_nibbles, uint64_t block_id, Context *ctx);
 
-#pragma pack(push, 1)
+    bool triedb_traverse(
+        TriedbRoInner &inner, ::rust::Slice<uint8_t const> key,
+        uint8_t key_len_nibbles, uint64_t block_id, Context *ctx);
 
-typedef struct validator_data
-{
-    uint8_t secp_pubkey[33];
-    uint8_t bls_pubkey[48];
-    // big endian u256
-    uint8_t stake[32];
-} validator_data;
+    void triedb_async_ranged_get(
+        TriedbRoInner &inner, ::rust::Slice<uint8_t const> prefix_key,
+        uint8_t prefix_key_len_nibbles, ::rust::Slice<uint8_t const> min_key,
+        uint8_t min_key_len_nibbles, ::rust::Slice<uint8_t const> max_key,
+        uint8_t max_key_len_nibbles, uint64_t block_id, Context *ctx);
 
-typedef struct validator_set
-{
-    struct validator_data *validators;
-    uint64_t length;
-} validator_set;
+    void triedb_async_traverse(
+        TriedbRoInner &inner, ::rust::Slice<uint8_t const> key,
+        uint8_t key_len_nibbles, uint64_t block_id, Context *ctx);
 
-#pragma pack(pop)
-
-void triedb_free_valset(validator_set *);
-
-validator_set *
-triedb_read_valset(TriedbRoInner *, size_t block_num, uint64_t requested_epoch);
-
-#ifdef __cplusplus
-}
-#endif
+    std::unique_ptr<std::vector<monad::staking::Validator>> triedb_read_valset(
+        TriedbRoInner &inner, size_t block_num, uint64_t requested_epoch);
+} // namespace monad::rust

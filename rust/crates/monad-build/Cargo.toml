@@ -5,8 +5,11 @@ edition = "2021"
 
 [dependencies]
 cargo_metadata = { workspace = true, optional = true }
+cc             = { workspace = true, optional = true }
 cmake          = { workspace = true, optional = true }
+cxx-build      = { workspace = true, optional = true }
 
 [features]
 cmake = ["dep:cmake"]
+cxx = ["dep:cc", "dep:cxx-build", "metadata"]
 metadata = ["dep:cargo_metadata"]

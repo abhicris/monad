@@ -13,25 +13,121 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub(crate) use self::bindings::{
-    monad_c_bytes32, triedb_async_ranged_get, triedb_async_read, triedb_async_read_callback_fn,
-    triedb_async_traverse, triedb_async_traverse_callback, triedb_async_traverse_callback_fn,
-    triedb_async_traverse_callback_triedb_async_traverse_callback_finished_early,
-    triedb_async_traverse_callback_triedb_async_traverse_callback_finished_normally,
-    triedb_async_traverse_callback_triedb_async_traverse_callback_value, triedb_close,
-    triedb_earliest_version, triedb_finalize, triedb_free_valset, triedb_latest_finalized_version,
-    triedb_latest_proposed_block_id, triedb_latest_proposed_version,
-    triedb_latest_verified_version, triedb_latest_voted_block_id, triedb_latest_voted_version,
-    triedb_open, triedb_poll, triedb_read, triedb_read_valset, triedb_traverse, TriedbRoInner,
-};
-pub use self::bindings::{validator_data, validator_set};
+pub use self::bridge::*;
+use crate::{async_read_on_complete, traverse_finished_callback, traverse_value_callback};
 
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_upper_case_globals,
-    non_snake_case
-)]
-mod bindings {
-    include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+#[repr(C)]
+pub struct OpaqueContext(());
+
+#[cxx::bridge(namespace = "monad::rust")]
+pub mod bridge {
+    #[namespace = "monad"]
+    unsafe extern "C++" {
+        include!("monad-triedb/include/ffi.h");
+
+        type bytes32_t = crate::Bytes32;
+    }
+
+    #[namespace = "monad::staking"]
+    unsafe extern "C++" {
+        include!("monad-triedb/include/ffi.h");
+
+        type Validator = crate::Validator;
+    }
+
+    #[namespace = "monad::mpt"]
+    unsafe extern "C++" {
+        include!("monad-triedb/include/ffi.h");
+
+        type NodeCursor;
+    }
+
+    unsafe extern "C++" {
+        include!("monad-triedb/include/ffi.h");
+
+        type TriedbRoInner;
+
+        fn triedb_open(
+            dbdirpath: &str,
+            node_lru_max_mem: u64,
+            disable_mismatching_storage_pool_check: bool,
+        ) -> UniquePtr<TriedbRoInner>;
+
+        fn triedb_poll(inner: Pin<&mut TriedbRoInner>, blocking: bool, count: usize) -> usize;
+
+        fn triedb_latest_proposed_version(inner: &TriedbRoInner) -> u64;
+        fn triedb_latest_voted_version(inner: &TriedbRoInner) -> u64;
+        fn triedb_latest_finalized_version(inner: &TriedbRoInner) -> u64;
+        fn triedb_latest_verified_version(inner: &TriedbRoInner) -> u64;
+        fn triedb_earliest_version(inner: &TriedbRoInner) -> u64;
+        fn triedb_latest_version(inner: &TriedbRoInner) -> u64;
+
+        /// Returns all-zeros if no proposed block is recorded.
+        fn triedb_latest_proposed_block_id(inner: &TriedbRoInner) -> bytes32_t;
+
+        /// Returns all-zeros if no voted block is recorded.
+        fn triedb_latest_voted_block_id(inner: &TriedbRoInner) -> bytes32_t;
+
+        fn node_cursor_value(cursor: &NodeCursor) -> &[u8];
+
+        fn triedb_read(
+            inner: &TriedbRoInner,
+            key: &[u8],
+            key_len_nibbles: u8,
+            block_id: u64,
+        ) -> UniquePtr<NodeCursor>;
+
+        unsafe fn triedb_async_read(
+            inner: Pin<&mut TriedbRoInner>,
+            key: &[u8],
+            key_len_nibbles: u8,
+            block_id: u64,
+            ctx: *mut OpaqueContext,
+        );
+
+        unsafe fn triedb_traverse(
+            inner: Pin<&mut TriedbRoInner>,
+            key: &[u8],
+            key_len_nibbles: u8,
+            block_id: u64,
+            ctx: *mut OpaqueContext,
+        ) -> bool;
+
+        unsafe fn triedb_async_ranged_get(
+            inner: Pin<&mut TriedbRoInner>,
+            prefix_key: &[u8],
+            prefix_key_len_nibbles: u8,
+            min_key: &[u8],
+            min_key_len_nibbles: u8,
+            max_key: &[u8],
+            max_key_len_nibbles: u8,
+            block_id: u64,
+            ctx: *mut OpaqueContext,
+        );
+
+        unsafe fn triedb_async_traverse(
+            inner: Pin<&mut TriedbRoInner>,
+            key: &[u8],
+            key_len_nibbles: u8,
+            block_id: u64,
+            ctx: *mut OpaqueContext,
+        );
+
+        fn triedb_read_valset(
+            inner: Pin<&mut TriedbRoInner>,
+            block_num: usize,
+            requested_epoch: u64,
+        ) -> UniquePtr<CxxVector<Validator>>;
+    }
+
+    // Generates VectorElement for Validator so CxxVector<Validator> is usable.
+    impl CxxVector<Validator> {}
+
+    extern "Rust" {
+        #[cxx_name = "Context"]
+        type OpaqueContext;
+        unsafe fn async_read_on_complete(ctx: *mut OpaqueContext, value: &[u8], found: bool);
+        unsafe fn traverse_value_callback(ctx: *mut OpaqueContext, key: &[u8], value: &[u8]);
+        unsafe fn traverse_finished_callback(ctx: *mut OpaqueContext, completed: bool);
+    }
 }
