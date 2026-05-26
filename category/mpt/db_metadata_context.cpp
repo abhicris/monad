@@ -25,6 +25,7 @@
 #include <category/mpt/db_metadata_context.hpp>
 #include <category/mpt/detail/db_metadata.hpp>
 #include <category/mpt/detail/timeline.hpp>
+#include <category/mpt/state_machine_kind.hpp>
 #include <category/mpt/trie.hpp>
 #include <category/mpt/util.hpp>
 
@@ -217,9 +218,9 @@ DbMetadataContext::DbMetadataContext(AsyncIO &io)
             //    of root_offsets. Save the value, then copy the two
             //    halves either side of the gap into the new gap-less
             //    layout.
-            static_assert(offsetof(detail::db_metadata, db_offsets) == 304);
+            static_assert(offsetof(detail::db_metadata, db_offsets) == 312);
             static_assert(
-                offsetof(detail::db_metadata, secondary_timeline) == 424);
+                offsetof(detail::db_metadata, secondary_timeline) == 432);
             constexpr size_t MONAD007_AUTO_EXPIRE_OFFSET =
                 MONAD007_DB_OFFSETS_OFFSET + 16 + 5 * 8; // 524384
             constexpr size_t MONAD007_PRE_AUTO_EXPIRE_BYTES =
@@ -243,9 +244,24 @@ DbMetadataContext::DbMetadataContext(AsyncIO &io)
             // MONAD007 had no secondary, so the saved value belongs on
             // what is now the primary.
             m->root_offsets.auto_expire_version_ = saved_auto_expire;
+            // Stamp the primary timeline's state_machine_kind. This field
+            // is new in MONAD008 but sits *inside* root_offsets (not in the
+            // [secondary_timeline, free_list) region zeroed in step 4), so
+            // it still holds bytes from the MONAD007 layout — specifically
+            // the low byte of the old db_offsets.start_of_wip_offset_slow,
+            // which is generally a non-zero out-of-range value that would
+            // trip create_state_machine()'s range check on the next open.
+            // MONAD007 implicitly only supported the ethereum state
+            // machine, so that's the correct kind for any migrated pool.
+            m->root_offsets.state_machine_kind_ =
+                static_cast<uint8_t>(state_machine_kind::ethereum);
 
             // 5. Zero the region between secondary_timeline and the live
             //    block list (relocated in step 3).
+            //    secondary_timeline.state_machine_kind_ is left at zero
+            //    (state_machine_kind::undefined); secondary_timeline_active_
+            //    is also zero, so the byte is unreachable until a later
+            //    monad-mpt --activate-secondary stamps a real kind.
             auto *const new_fields_begin =
                 m_bytes + offsetof(detail::db_metadata, secondary_timeline);
             auto *const new_fields_end =
@@ -557,6 +573,39 @@ void DbMetadataContext::set_auto_expire_version_metadata(
                                : &m->secondary_timeline.auto_expire_version_;
         start_lifetime_as<std::atomic_int64_t>(slot)->store(
             version, std::memory_order_release);
+    };
+    do_(copies_[0].main);
+    do_(copies_[1].main);
+}
+
+state_machine_kind
+DbMetadataContext::get_state_machine_kind(timeline_id const tid) const noexcept
+{
+    auto const *const m = copies_[0].main;
+    uint8_t const ring_idx = (tid == timeline_id::primary)
+                                 ? primary_ring_idx()
+                                 : (primary_ring_idx() ^ 1u);
+    auto const *const slot = (ring_idx == 0)
+                                 ? &m->root_offsets.state_machine_kind_
+                                 : &m->secondary_timeline.state_machine_kind_;
+    auto const raw = start_lifetime_as<std::atomic_uint8_t const>(slot)->load(
+        std::memory_order_acquire);
+    return static_cast<state_machine_kind>(raw);
+}
+
+void DbMetadataContext::set_state_machine_kind(
+    timeline_id const tid, state_machine_kind const kind) noexcept
+{
+    uint8_t const ring_idx = (tid == timeline_id::primary)
+                                 ? primary_ring_idx()
+                                 : (primary_ring_idx() ^ 1u);
+    auto do_ = [&](detail::db_metadata *m) {
+        auto const g = m->hold_dirty();
+        auto *const slot = (ring_idx == 0)
+                               ? &m->root_offsets.state_machine_kind_
+                               : &m->secondary_timeline.state_machine_kind_;
+        start_lifetime_as<std::atomic_uint8_t>(slot)->store(
+            static_cast<uint8_t>(kind), std::memory_order_release);
     };
     do_(copies_[0].main);
     do_(copies_[1].main);
