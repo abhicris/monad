@@ -52,6 +52,7 @@ namespace monad
         { T::eip_2929_active() } -> std::same_as<bool>;
         { T::eip_4844_active() } -> std::same_as<bool>;
         { T::eip_7685_active() } -> std::same_as<bool>;
+        { T::eip_7691_active() } -> std::same_as<bool>;
         { T::eip_7823_active() } -> std::same_as<bool>;
         { T::eip_7883_active() } -> std::same_as<bool>;
         { T::eip_7951_active() } -> std::same_as<bool>;
@@ -98,6 +99,11 @@ namespace monad
         }
 
         static consteval bool eip_7685_active() noexcept
+        {
+            return Rev >= EVMC_PRAGUE;
+        }
+
+        static consteval bool eip_7691_active() noexcept
         {
             return Rev >= EVMC_PRAGUE;
         }
@@ -204,6 +210,11 @@ namespace monad
         }
 
         static consteval bool eip_7685_active() noexcept
+        {
+            return false;
+        }
+
+        static consteval bool eip_7691_active() noexcept
         {
             return false;
         }
