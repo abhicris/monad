@@ -111,6 +111,13 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
 
     add_subdirectory("${THIRD_PARTY_DIR}/unordered_dense" unordered_dense)
 
+    # immer — header-only, used by category/execution/ethereum/state3/.
+    # Mirrors root CMakeLists.txt;
+    option(immer_BUILD_TESTS OFF)
+    option(immer_BUILD_EXAMPLES OFF)
+    option(immer_BUILD_EXTRAS OFF)
+    add_subdirectory("${THIRD_PARTY_DIR}/immer" immer SYSTEM)
+
     # komihash — header-only, used by category/core/bytes_hash_compare.hpp.
     # Mirrors root CMakeLists.txt:138.
     if(NOT TARGET komihash)
@@ -208,12 +215,25 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     # safe (e.g. assert.c, which calls POSIX write / strlcpy on the host).
     add_library(monad-core OBJECT
         "${MONAD_ROOT}/zkvm/category/core/assert.c"
+        "${MONAD_ROOT}/category/core/hex.cpp"
         "${MONAD_ROOT}/category/core/rlp/decode_error.cpp"
     )
     monad_compile_options(monad-core)
     monad_riscv_compile_options(monad-core)
+    target_link_libraries(monad-core PUBLIC evmc)
     # decode_error.cpp pulls boost/outcome/experimental/status-code/...
     target_compile_options(monad-core PUBLIC "-idirafter${_boost_inc}")
+
+    # ---- category/execution/ethereum (gated mirror via host CMakeLists) ----
+    # The host's category/execution/CMakeLists.txt detects
+    # MONAD_ZKVM_GUEST_TARGET and produces a stripped-down
+    # monad_execution_ethereum object lib: host-only sources (fiber
+    # dispatch, async storage, live-DB initializers, event ring) are
+    # dropped via monad_zkvm_drop_sources, heavy link deps are skipped,
+    # and monad_riscv_compile_options is applied. Single source of truth
+    # for the file list — additions to monad_execution_ethereum get picked
+    # up here automatically (and can be dropped if they don't cross-compile).
+    add_subdirectory("${MONAD_ROOT}/category/execution" execution)
 
     # ---- Final guest static archive ----
 
@@ -227,11 +247,11 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     # cross-compile libraries.
     add_library(${_guest_target} STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/ffi.cpp"
-        "${MONAD_ROOT}/category/execution/ethereum/core/rlp/account_rlp.cpp"
-        "${MONAD_ROOT}/category/execution/ethereum/db/partial_trie_db.cpp"
-        "${MONAD_ROOT}/category/execution/ethereum/rlp/execution_witness.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/execute_block_zkvm.cpp"
+        "${MONAD_ROOT}/category/vm/memory_pool.cpp"
         $<TARGET_OBJECTS:monad-core>
         $<TARGET_OBJECTS:monad-zkvm-core>
+        $<TARGET_OBJECTS:monad_execution_ethereum>
         $<TARGET_OBJECTS:monad-vm-evm>
         $<TARGET_OBJECTS:monad-vm-runtime>
         $<TARGET_OBJECTS:monad-vm-interpreter>
@@ -240,7 +260,7 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     monad_compile_options(${_guest_target})
     monad_riscv_compile_options(${_guest_target})
     target_link_libraries(${_guest_target}
-        PUBLIC evmc unordered_dense komihash)
+        PUBLIC evmc unordered_dense komihash immer)
     target_compile_options(${_guest_target}
         PUBLIC "-idirafter${_boost_inc}")
 
@@ -255,6 +275,7 @@ else()
 
     add_executable(monad-zkvm-x86-test-runner
         "${CMAKE_CURRENT_SOURCE_DIR}/ffi.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/execute_block_zkvm.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/x86_test_runner.cpp"
     )
     monad_compile_options(monad-zkvm-x86-test-runner)

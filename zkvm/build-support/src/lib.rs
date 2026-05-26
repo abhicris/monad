@@ -23,7 +23,7 @@
 //! march/flags and a couple of linker args, handled here. Consumer build.rs
 //! files just call `Backend::Zisk.build_guest_lib()` (or `Sp1`).
 
-use std::{env, path::PathBuf, process::Command};
+use std::{env, path::{Path, PathBuf}};
 
 // SP1 v6's RISC-V profile is rv64im (no atomics); ZisK's is rv64ima. The
 // default zkvm/ toolchain file picks rv64ima, so for SP1 we override the
@@ -143,19 +143,36 @@ fn locate_repo_root(manifest: &PathBuf) -> PathBuf {
     }
 }
 
-fn emit_rerun_directives(zkvm_dir: &PathBuf, repo_root: &PathBuf) {
+fn emit_rerun_directives(zkvm_dir: &Path, repo_root: &Path) {
     println!("cargo:rerun-if-changed=build.rs");
+    // `rerun-if-changed=<dir>` watches only the directory's own mtime, which
+    // doesn't update when files inside are edited. Walk and emit per-file
+    // paths so edits to ffi.cpp / headers / cmake actually trigger a rebuild.
     for sub in ["guest", "core", "category"] {
-        println!("cargo:rerun-if-changed={}", zkvm_dir.join(sub).display());
+        walk_emit(&zkvm_dir.join(sub));
     }
-    println!(
-        "cargo:rerun-if-changed={}",
-        repo_root.join("category").display()
-    );
-    println!(
-        "cargo:rerun-if-changed={}",
-        repo_root.join("cmake").display()
-    );
+    walk_emit(&repo_root.join("category"));
+    walk_emit(&repo_root.join("cmake"));
+}
+
+fn walk_emit(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else { continue };
+        let path = entry.path();
+        if ft.is_dir() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s == "target" || s == "build" || s == ".git" {
+                continue;
+            }
+            walk_emit(&path);
+        } else if ft.is_file() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
 }
 
 // Derive RISCV_TOOLCHAIN_DIR from CC_<target> (set by .cargo/config.toml or
@@ -170,33 +187,4 @@ fn riscv_toolchain_dir(target: &str) -> Option<String> {
         return None;
     }
     Some(bin.parent()?.to_string_lossy().into_owned())
-}
-
-// Path to the cross-compiler binary (e.g. riscv64-unknown-elf-gcc) for the
-// active TARGET. Resolved the same way cmake-rs would: CC_<sanitized-target>
-// env var (set by .cargo/config.toml) falling back to plain CC.
-fn cross_compiler() -> Option<PathBuf> {
-    let target = env::var("TARGET").ok()?;
-    let key = format!("CC_{}", target.replace('-', "_"));
-    let cc = env::var(&key).ok().or_else(|| env::var("CC").ok())?;
-    Some(PathBuf::from(cc))
-}
-
-// Resolve a toolchain-shipped archive to its absolute path via
-// `<cc> -print-file-name=<archive>`. GCC returns the input unchanged if it
-// can't find the file; we treat that as "not found" so callers can skip the
-// link directive instead of feeding the linker a relative filename.
-fn print_file_name(cc: &PathBuf, archive: &str) -> Option<String> {
-    let output = Command::new(cc)
-        .arg(format!("-print-file-name={}", archive))
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let path = String::from_utf8(output.stdout).ok()?.trim().to_string();
-    if path == archive || path.is_empty() {
-        return None; // Compiler couldn't locate it.
-    }
-    Some(path)
 }

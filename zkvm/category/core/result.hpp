@@ -28,6 +28,18 @@
 
 #include <category/core/config.hpp>
 
+// boost/outcome 1.x's status_result.hpp::status_code_throw::wide_value_check
+// expands BOOST_OUTCOME_THROW_EXCEPTION("...") with a string literal when
+// BOOST_NO_EXCEPTIONS is defined (i.e. -fno-exceptions). The macro chains to
+// boost::throw_exception(char const *, source_location), but the only
+// declared overloads take std::exception const &. Override the macro to
+// std::abort() before the boost include so the constexpr body parses.
+// We never reach this path at runtime because Result uses policy::terminate.
+#include <cstdlib>
+#ifndef BOOST_OUTCOME_THROW_EXCEPTION
+#define BOOST_OUTCOME_THROW_EXCEPTION(expr) std::abort()
+#endif
+
 #include <boost/outcome/experimental/status_result.hpp>
 #include <boost/outcome/policy/terminate.hpp>
 

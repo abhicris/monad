@@ -123,6 +123,8 @@ add_library(
   # ethereum/execution
   "ethereum/block_hash_buffer.cpp"
   "ethereum/block_hash_buffer.hpp"
+  "ethereum/block_hash_buffer/util.cpp"
+  "ethereum/block_hash_buffer/util.hpp"
   "ethereum/block_hash_history.cpp"
   "ethereum/block_hash_history.hpp"
   "ethereum/block_reward.cpp"
@@ -137,6 +139,8 @@ add_library(
   "ethereum/evmc_host.hpp"
   "ethereum/execute_block.cpp"
   "ethereum/execute_block.hpp"
+  "ethereum/execute_block_header.cpp"
+  "ethereum/execute_block_header.hpp"
   "ethereum/execute_transaction.cpp"
   "ethereum/execute_transaction.hpp"
   "ethereum/fmt/event_trace_fmt.hpp"
@@ -197,6 +201,7 @@ add_library(
   "ethereum/types/incarnation.hpp"
   "ethereum/types/fmt/incarnation_fmt.hpp")
 
+if(NOT DEFINED MONAD_ZKVM_GUEST_TARGET)
 add_library(
   monad_execution_native OBJECT
   # monad/chain
@@ -275,6 +280,7 @@ add_library(
   "monad/staking/util/val_execution.hpp"
   # monad/state2
   "monad/state2/proposal_state.hpp")
+endif() # NOT DEFINED MONAD_ZKVM_GUEST_TARGET
 
 target_include_directories(
   monad_execution_ethereum
@@ -284,15 +290,19 @@ target_include_directories(
   PUBLIC ${cthash_SOURCE_DIR}/include
   PUBLIC ${silkpre_SOURCE_DIR}/lib)
 
+target_compile_definitions(
+  monad_execution_ethereum PUBLIC MONAD_CXX_CTYPES_USE_EVMC_HPP
+                                  MONAD_CXX_CTYPES_USE_MONAD_INTS)
+
+monad_compile_options(monad_execution_ethereum)
+
+if(NOT DEFINED MONAD_ZKVM_GUEST_TARGET)
+
 target_include_directories(
   monad_execution_native
   PUBLIC ${CATEGORY_MAIN_DIR}
   PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/test
   PRIVATE ${Boost_INCLUDE_DIRS})
-
-target_compile_definitions(
-  monad_execution_ethereum PUBLIC MONAD_CXX_CTYPES_USE_EVMC_HPP
-                                  MONAD_CXX_CTYPES_USE_MONAD_INTS)
 
 target_compile_definitions(
   monad_execution_native PUBLIC MONAD_CXX_CTYPES_USE_EVMC_HPP
@@ -318,7 +328,6 @@ target_link_libraries(
   PUBLIC silkpre
   PUBLIC unordered_dense
   PUBLIC TBB::tbb)
-monad_compile_options(monad_execution_ethereum)
 
 target_link_options(monad_execution_ethereum PRIVATE LINKER:-z,defs)
 
@@ -349,3 +358,48 @@ target_link_libraries(
     monad_staking_contract_fuzzer
     PRIVATE monad_execution)
 monad_compile_options(monad_staking_contract_fuzzer)
+
+else()
+# zkVM cross-compile mode. Drop sources that depend on host-only subsystems
+# (fiber dispatch, async storage, live-DB initializers, event ring, full
+# host execute_block, host precompiles paths). The zkVM guest reaches
+# block execution via execute_block_zkvm + the extracted execute_block_header.
+monad_zkvm_drop_sources(monad_execution_ethereum
+    "dispatch_transaction.cpp"
+    "execute_block.cpp"
+    "validate_block.cpp"
+    "block_db.cpp"
+    "block_hash_buffer/util.cpp"
+    "db_snapshot.cpp"
+    "db_snapshot_filesystem.cpp"
+    "file_db.cpp"
+    "trie_db.cpp"
+    "db/util.cpp"
+    "exec_event_ctypes_metadata.c"
+    "exec_event_recorder.cpp"
+    "record_block_events.cpp"
+    "record_consensus_events.cpp"
+    "record_txn_events.cpp"
+    "trace/event_trace.cpp"
+    "precompiles_bls12.cpp"
+    "precompiles_impl.cpp"
+    "trace/rlp/call_frame_rlp.cpp"
+    "reserve_balance.cpp"
+    "genesis_state.cpp"
+    "hive_net.cpp"
+)
+
+target_link_libraries(monad_execution_ethereum
+    PUBLIC evmc
+    PUBLIC unordered_dense
+    PUBLIC komihash
+    PUBLIC immer
+    PUBLIC keccak
+    PUBLIC monad-vm-evm
+    PUBLIC monad-vm-runtime
+    PUBLIC monad-vm-interpreter)
+monad_riscv_compile_options(monad_execution_ethereum)
+target_compile_options(monad_execution_ethereum
+    PUBLIC "-idirafter${_boost_inc}")
+
+endif() # MONAD_ZKVM_GUEST_TARGET

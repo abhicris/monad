@@ -52,25 +52,26 @@ followed by the payload itself.
 # 1. Build the guest ELF.
 cd zkvm/zisk
 cargo-zisk build --release
-#  → target/riscv64ima-zisk-zkvm-elf/release/monad-zkvm-zisk
+#  → target/elf/riscv64ima-zisk-zkvm-elf/release/monad-zkvm-zisk
 
-# 2. Wrap the witness with the 8-byte length prefix the emulator expects.
+# 2. Wrap the witness with the 8-byte length prefix the emulator expects,
+#    and zero-pad to an 8-byte multiple (ziskemu loads input as u64 words).
 WITNESS=/path/to/witness.bin
 python3 -c "
 import struct, sys
 p = open(sys.argv[1],'rb').read()
-sys.stdout.buffer.write(struct.pack('<Q', len(p)))
-sys.stdout.buffer.write(p)
+framed = struct.pack('<Q', len(p)) + p
+framed += b'\x00' * ((-len(framed)) % 8)
+sys.stdout.buffer.write(framed)
 " $WITNESS > /tmp/zkvm-input.bin
 
 # 3. Execute under the emulator. -o writes the public output buffer.
 ziskemu \
-    -e target/riscv64ima-zisk-zkvm-elf/release/monad-zkvm-zisk \
+    -e target/elf/riscv64ima-zisk-zkvm-elf/release/monad-zkvm-zisk \
     -i /tmp/zkvm-input.bin \
     -o /tmp/zkvm-output.bin
 
-# 4. Inspect the post-state root (Phase 0 stub writes the input length
-#    into the first 8 bytes as a wiring proof).
+# 4. Inspect the computed state root (first 32 bytes of the output).
 xxd /tmp/zkvm-output.bin | head -2
 ```
 
