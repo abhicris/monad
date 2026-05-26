@@ -25,6 +25,13 @@ MONAD_NAMESPACE_BEGIN
 
 struct SignatureAndChain
 {
+    // Order of the secp256k1 group (n). See Yellow Paper App. F.
+    static constexpr uint256_t secp256k1_order = []() consteval {
+        using namespace monad::literals;
+        return 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141_u256;
+    }();
+    static constexpr uint256_t secp256k1_halforder = secp256k1_order >> 1;
+
     uint256_t r{};
     uint256_t s{};
     std::optional<uint256_t> chain_id{};
@@ -38,10 +45,28 @@ struct SignatureAndChain
      */
     constexpr bool has_upper_s() const
     {
-        using namespace monad::literals;
-        static constexpr auto secp256k1_order =
-            0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141_u256;
-        return s > secp256k1_order / 2;
+        return s > secp256k1_halforder;
+    }
+
+    /**
+     * Verifies whether (r, s) are valid signature components per Yellow
+     * Paper App. F with EIP-2 / Homestead's malleability fix. Lifted from
+     * silkpre::is_valid_signature with the (always-true) `homestead` flag
+     * dropped.
+     */
+    constexpr bool is_valid() const
+    {
+        if (!r || !s) {
+            return false;
+        }
+        if (r >= secp256k1_order || s >= secp256k1_order) {
+            return false;
+        }
+        // https://eips.ethereum.org/EIPS/eip-2
+        if (s > secp256k1_halforder) {
+            return false;
+        }
+        return true;
     }
 
     friend bool
