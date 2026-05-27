@@ -247,6 +247,8 @@ namespace monad::vm::runtime
         void *exit_stack_ptr = nullptr;
         bool is_stack_unwinding_active = false;
 
+        uint64_t *growth_gas_ptr{nullptr};
+
         [[gnu::always_inline]]
         constexpr void deduct_gas(int64_t const gas) noexcept
         {
@@ -390,6 +392,14 @@ namespace monad::vm::runtime
 
         template <Traits traits>
         evmc::Result copy_to_evmc_result();
+
+        [[gnu::always_inline]]
+        constexpr void add_growth_gas(int64_t const g) noexcept
+        {
+            if (growth_gas_ptr != nullptr) {
+                *growth_gas_ptr += static_cast<uint64_t>(g);
+            }
+        }
 
     private:
         template <Traits traits>

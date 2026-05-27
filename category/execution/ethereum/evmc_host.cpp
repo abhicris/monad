@@ -208,4 +208,9 @@ void EvmcHostBase::set_transient_storage(
     stack_unwind();
 }
 
+uint64_t *EvmcHostBase::growth_gas_ptr() noexcept
+{
+    return state_.growth_gas_ptr();
+}
+
 MONAD_NAMESPACE_END

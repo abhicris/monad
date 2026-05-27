@@ -734,4 +734,20 @@ bool State::record_balance_constraint_for_debit(
     return false;
 }
 
+void State::add_growth_gas(int64_t const g) noexcept
+{
+    MONAD_DEBUG_ASSERT(g >= 0);
+    growth_gas_ += static_cast<uint64_t>(g);
+}
+
+uint64_t State::growth_gas() const noexcept
+{
+    return growth_gas_;
+}
+
+uint64_t *State::growth_gas_ptr() noexcept
+{
+    return &growth_gas_;
+}
+
 MONAD_NAMESPACE_END

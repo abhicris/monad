@@ -70,6 +70,7 @@ class State
 
     bool const relaxed_validation_{false};
     ReserveBalance rb_;
+    uint64_t growth_gas_{0}; // Does not revert on call failure.
 
     template <Traits traits>
     friend bool revert_transaction_cached(State &);
@@ -240,6 +241,10 @@ public:
      */
     bool record_balance_constraint_for_debit(
         Address const &, uint256_t const &debit);
+
+    void add_growth_gas(int64_t g) noexcept;
+    uint64_t growth_gas() const noexcept;
+    uint64_t *growth_gas_ptr() noexcept;
 };
 
 MONAD_NAMESPACE_END
