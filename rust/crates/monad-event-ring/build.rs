@@ -21,8 +21,6 @@ fn main() {
     .build("monad_event");
 
     println!("cargo:rustc-link-lib=zstd");
-    #[cfg(target_os = "linux")]
-    println!("cargo:rustc-link-lib=hugetlbfs");
     #[cfg(not(target_os = "linux"))]
     println!("cargo:rustc-link-lib=monad_event_os_compat");
 
