@@ -141,6 +141,17 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
         target_include_directories(komihash INTERFACE "${THIRD_PARTY_DIR}/komihash")
     endif()
 
+    # blst — header-only INTERFACE in zkVM mode. precompiles_bls12.hpp
+    # unconditionally `#include`s <blst.h> for the type aliases, but the
+    # surviving zkVM TUs (precompiles.cpp, precompiles_gas_cost_impl.cpp)
+    # don't call any blst_* function — precompiles_bls12.cpp is dropped.
+    # So no link symbols are needed; just the header on the include path.
+    if(NOT TARGET blst)
+        add_library(blst INTERFACE)
+        add_library(blst::blst ALIAS blst)
+        target_include_directories(blst INTERFACE "${THIRD_PARTY_DIR}/blst/bindings")
+    endif()
+
     set(EVMC_INCLUDE_DIR "${THIRD_PARTY_DIR}/evmc/include")
     add_library(evmc INTERFACE)
     add_library(evmc::evmc ALIAS evmc)

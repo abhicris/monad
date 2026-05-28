@@ -400,6 +400,7 @@ target_link_libraries(monad_execution_ethereum
     PUBLIC immer
     PUBLIC cthash
     PUBLIC keccak
+    PUBLIC blst::blst
     PUBLIC monad-vm-evm
     PUBLIC monad-vm-runtime
     PUBLIC monad-vm-interpreter
