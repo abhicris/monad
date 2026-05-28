@@ -46,7 +46,7 @@ TYPED_TEST(BigEndianEncodeTest, uint_max)
         }
         return v;
     }();
-    constexpr NativeType manual_be_conversion = bswap(native);
+    constexpr NativeType manual_be_conversion = monad::bswap(native);
     static_assert(sizeof(BigEndianType) == sizeof(NativeType));
     constexpr BigEndianType be_wrapper = native;
 
