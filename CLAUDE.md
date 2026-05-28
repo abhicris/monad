@@ -26,6 +26,21 @@ python3 scripts/check-trait-instantiations.py
 
 Use `/build`, `/test`, `/lint`, `/format`, `/fuzz` skills for full options (sanitizers, Clang, specific targets, etc.).
 
+### zkVM cross-compile
+
+The in-tree zkVM guest (`zkvm/`) cross-compiles the execution layer to RISC-V via per-backend Rust crates. The C++ is built indirectly through `build.rs` calling cmake on `zkvm/guest/CMakeLists.txt`.
+
+```bash
+# ZisK guest — uses cargo-zisk (installed by ziskup at ~/.zisk/bin/)
+cd zkvm/zisk && cargo-zisk build              # debug
+cd zkvm/zisk && cargo-zisk build --release    # release ELF for ziskemu
+
+# SP1 host driver (builds guest as a side effect)
+cd zkvm/sp1/script && cargo build --release
+```
+
+cmake errors surface inline in the cargo output. To iterate on the C++ in isolation, use the standalone cmake invocation from `zkvm/README.md`.
+
 ### Toolchain files (`category/core/toolchains/`)
 
 | Toolchain | Compiler | Flags |
