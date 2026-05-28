@@ -18,12 +18,12 @@
 // oneapi::tbb::concurrent_hash_map; TBB doesn't compile on RISC-V (its
 // _export.h hits `#error "Unknown platform/compiler"`), and the zkVM is
 // single-threaded anyway. Swap in ankerl::unordered_dense::segmented_map
-// — same type names, no concurrent semantics needed.
-//
-// The host's binary-layout static_asserts are dropped (ankerl has a
-// different footprint). Phase 4 (BlockState::merge under
-// execute_block_zkvm) will need an accessor-shaped wrapper around find();
-// not required for Phase 2/3, which never instantiates these maps.
+// and inherit a thin shim that adds the two TBB-style overloads
+// BlockState calls — find(accessor, key) and emplace(accessor, key, ...) —
+// so block_state.cpp compiles unchanged. accessor aliases the base
+// iterator, const_accessor aliases const_iterator; that's enough for the
+// one const call site (BlockState::read_storage binds the inner
+// StorageDeltas through a `const &`).
 
 #pragma once
 
@@ -48,8 +48,57 @@ using Delta = std::pair<T const, T>;
 using AccountDelta = Delta<std::optional<Account>>;
 using StorageDelta = Delta<bytes32_t>;
 
-using StorageDeltas =
-    ankerl::unordered_dense::segmented_map<bytes32_t, StorageDelta>;
+namespace detail
+{
+    template <class K, class V>
+    class HashMapWithAccessor
+        : public ankerl::unordered_dense::segmented_map<K, V>
+    {
+        using Base = ankerl::unordered_dense::segmented_map<K, V>;
+
+    public:
+        using Base::Base;
+        using typename Base::const_iterator;
+        using typename Base::iterator;
+        using Base::emplace;
+        using Base::find;
+
+        using accessor = iterator;
+        using const_accessor = const_iterator;
+
+        bool find(iterator &a, K const &key)
+        {
+            a = Base::find(key);
+            return a != Base::end();
+        }
+
+        bool find(const_iterator &a, K const &key) const
+        {
+            a = Base::find(key);
+            return a != Base::cend();
+        }
+
+        template <class... Args>
+        bool emplace(iterator &a, K const &key, Args &&...args)
+        {
+            auto const [it, inserted] =
+                Base::emplace(key, std::forward<Args>(args)...);
+            a = it;
+            return inserted;
+        }
+
+        template <class... Args>
+        bool emplace(const_iterator &a, K const &key, Args &&...args)
+        {
+            auto const [it, inserted] =
+                Base::emplace(key, std::forward<Args>(args)...);
+            a = it;
+            return inserted;
+        }
+    };
+}
+
+using StorageDeltas = detail::HashMapWithAccessor<bytes32_t, StorageDelta>;
 
 struct StateDelta
 {
@@ -57,10 +106,8 @@ struct StateDelta
     StorageDeltas storage{};
 };
 
-using StateDeltas =
-    ankerl::unordered_dense::segmented_map<Address, StateDelta>;
+using StateDeltas = detail::HashMapWithAccessor<Address, StateDelta>;
 
-using Code =
-    ankerl::unordered_dense::segmented_map<bytes32_t, vm::SharedIntercode>;
+using Code = detail::HashMapWithAccessor<bytes32_t, vm::SharedIntercode>;
 
 MONAD_NAMESPACE_END
