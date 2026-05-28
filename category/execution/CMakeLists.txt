@@ -384,6 +384,8 @@ monad_zkvm_drop_sources(monad_execution_ethereum
     "record_consensus_events.cpp"
     "record_txn_events.cpp"
     "trace/event_trace.cpp"
+    "trace/call_frame.cpp"
+    "trace/call_tracer.cpp"
     "precompiles_bls12.cpp"
     "precompiles_impl.cpp"
     "trace/rlp/call_frame_rlp.cpp"
