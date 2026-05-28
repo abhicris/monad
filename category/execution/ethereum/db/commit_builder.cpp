@@ -35,7 +35,7 @@
 #include <category/execution/ethereum/validate_block.hpp>
 #include <category/mpt/nibbles_view.hpp>
 #include <category/mpt/update.hpp>
-#include <category/mpt/util.hpp>
+#include <category/mpt/util_endian.hpp>
 
 #include <limits>
 

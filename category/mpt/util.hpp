@@ -22,6 +22,7 @@
 #include <category/core/runtime/unaligned.hpp>
 #include <category/mpt/config.hpp>
 #include <category/mpt/nibbles_view.hpp>
+#include <category/mpt/util_endian.hpp>
 
 #include <concepts>
 #include <tuple>
@@ -278,59 +279,6 @@ bitmask_index(uint16_t const mask, unsigned const i) noexcept
     uint16_t const filter = UINT16_MAX >> (16 - i);
     return static_cast<unsigned>(
         std::popcount(static_cast<uint16_t>(mask & filter)));
-}
-
-//! convert an integral's least significant N bytes to a size-N byte string
-template <int N, std::unsigned_integral UnsignedInteger>
-inline byte_string serialize_as_big_endian(UnsignedInteger n)
-{
-    MONAD_ASSERT(N <= sizeof(UnsignedInteger));
-
-    // std::byteswap is C++23 only, using GCC intrinsic instead
-    if constexpr (std::endian::native != std::endian::big) {
-        if constexpr (sizeof(UnsignedInteger) <= 2) {
-            n = __builtin_bswap16(n);
-        }
-        else if constexpr (sizeof(UnsignedInteger) == 4) {
-            n = __builtin_bswap32(n);
-        }
-        else if constexpr (sizeof(UnsignedInteger) == 8) {
-            n = __builtin_bswap64(n);
-        }
-        else {
-            return serialize_as_big_endian<N>(static_cast<uint64_t>(n));
-        }
-    }
-    auto arr =
-        std::bit_cast<std::array<unsigned char, sizeof(UnsignedInteger)>>(n);
-    return byte_string{arr.data() + sizeof(n) - N, N};
-}
-
-template <std::unsigned_integral UnsignedInteger>
-inline UnsignedInteger deserialize_from_big_endian(NibblesView const in)
-{
-    if (in.nibble_size() > sizeof(UnsignedInteger) * 2) {
-        throw std::runtime_error(
-            "input bytes to deserialize must be less than or "
-            "equal to sizeof output type\n");
-    }
-    UnsignedInteger out = 0;
-    UnsignedInteger bit = static_cast<UnsignedInteger>(
-        1UL << (std::max((in.nibble_size() - 1), 0) * 4));
-    for (auto i = 0; i < in.nibble_size(); ++i, bit >>= 4) {
-        out += static_cast<UnsignedInteger>(
-            in.get(static_cast<unsigned char>(i)) * bit);
-    }
-    return out;
-}
-
-//! serilaize a value as it is to a byte string
-template <std::integral V>
-inline byte_string serialize(V n)
-{
-    static_assert(std::endian::native == std::endian::little);
-    auto arr = std::bit_cast<std::array<unsigned char, sizeof(V)>>(n);
-    return byte_string{arr.data(), arr.size()};
 }
 
 inline byte_string compact_offset_pair::serialize() const

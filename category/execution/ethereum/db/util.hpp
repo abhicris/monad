@@ -21,7 +21,7 @@
 #include <category/core/result.hpp>
 #include <category/execution/ethereum/core/account.hpp>
 #include <category/execution/ethereum/core/receipt.hpp>
-#include <category/mpt/db.hpp>
+#include <category/mpt/nibbles_view.hpp>
 #include <category/mpt/state_machine.hpp>
 
 #include <nlohmann/json.hpp>
@@ -29,6 +29,20 @@
 #include <filesystem>
 #include <functional>
 #include <istream>
+#include <memory>
+
+namespace monad::mpt
+{
+    // Forward-declared so this header doesn't have to pull in mpt/db.hpp
+    // (which transitively reaches async/<linux/types.h> via
+    // async/concepts.hpp, breaking the bare-metal cross-compile). The
+    // live-DB helpers below only take these by reference; their
+    // implementations in db/util.cpp pull the full headers.
+    class Compute;
+    class Db;
+    class Node;
+    class RODb;
+}
 
 MONAD_NAMESPACE_BEGIN
 
@@ -102,6 +116,15 @@ struct OnDiskMachine : public MachineBase
     virtual std::unique_ptr<StateMachine> clone() const override;
 };
 
+// Upper bound on the value bytes a single trie leaf can hold. Same value
+// as monad::mpt::MAX_VALUE_LEN_OF_LEAF in <category/mpt/node.hpp>; the
+// literal lives here so consumers (notably commit_builder.cpp) can use
+// the bound without pulling in mpt/node.hpp, which transitively reaches
+// async/storage_pool.hpp → <linux/types.h> and breaks the bare-metal
+// cross-compile. mpt/node.hpp static_asserts the two definitions match.
+inline constexpr size_t MAX_VALUE_LEN_OF_LEAF =
+    static_cast<size_t>(256) * 1024 * 1024 - 80;
+
 //////////////////////////////////////////////////////////
 // Table Nibbles
 //////////////////////////////////////////////////////////
@@ -167,13 +190,13 @@ void write_to_file(
     nlohmann::json const &, std::filesystem::path const &,
     uint64_t block_number);
 
-mpt::Node::SharedPtr load_from_binary(
+std::shared_ptr<mpt::Node> load_from_binary(
     mpt::Db &, std::istream &accounts, std::istream &code,
     uint64_t init_block_number = 0,
     size_t buf_size = 1ul << 32); // TODO: dynamic loading
 
-mpt::Node::SharedPtr
-load_header(mpt::Node::SharedPtr, mpt::Db &, BlockHeader const &);
+std::shared_ptr<mpt::Node>
+load_header(std::shared_ptr<mpt::Node>, mpt::Db &, BlockHeader const &);
 
 mpt::Nibbles proposal_prefix(bytes32_t const &);
 

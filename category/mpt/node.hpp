@@ -389,6 +389,14 @@ constexpr size_t MAX_VALUE_LEN_OF_LEAF =
         0 /* number_of_children */, 0 /* child_data_size */, 0 /* value_size */,
         KECCAK256_SIZE /* path_size */, KECCAK256_SIZE /* data_size*/);
 
+// Trip-wire for the duplicate literal in <category/execution/ethereum/db/util.hpp>,
+// which exists so commit_builder.cpp can use the bound without pulling
+// node.hpp's transitive async dependencies.
+static_assert(
+    MAX_VALUE_LEN_OF_LEAF == static_cast<size_t>(256) * 1024 * 1024 - 80,
+    "monad::MAX_VALUE_LEN_OF_LEAF in db/util.hpp must match the structural "
+    "computation here");
+
 Node::SharedPtr make_node(
     Node &from, NibblesView path, std::optional<byte_string_view> value,
     int64_t version);
