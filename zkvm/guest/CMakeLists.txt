@@ -210,11 +210,12 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
     # zkVM-compatible mirror of the host's monad_core. The host target is
     # heavy (Boost::context, stacktrace, fiber, event ring, Linux I/O) and
     # can't add_subdirectory cleanly on RISC-V, so we build an OBJECT lib
-    # with just the symbols the guest actually links against, sourcing
-    # mirrors from zkvm/category/core/ where the host TU isn't bare-metal
-    # safe (e.g. assert.c, which calls POSIX write / strlcpy on the host).
+    # with just the symbols the guest actually links against. The host's
+    # assert.c (POSIX write / strlcpy / stack-backtrace) is replaced by
+    # the macro substitution in zkvm/category/core/assert.h — every
+    # assertion call site expands to zkvm_exit(1) inline, so no separate
+    # TU is needed.
     add_library(monad-core OBJECT
-        "${MONAD_ROOT}/zkvm/category/core/assert.c"
         "${MONAD_ROOT}/category/core/hex.cpp"
         "${MONAD_ROOT}/category/core/rlp/decode_error.cpp"
     )

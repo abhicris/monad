@@ -35,6 +35,16 @@ namespace fmt = std;
 // stand-alone-legal in C++17+.
 #define MONAD_LOG_LOGGABLE(T)
 
+// A few headers (int_fmt.hpp, state_deltas_fmt.hpp, nibbles_view_fmt.hpp)
+// hand-write `template <> struct quill::copy_loggable<T> : std::true_type
+// {};` instead of using MONAD_LOG_LOGGABLE. Forward-declare the primary
+// so those specializations parse without dragging in <quill/Quill.h>.
+namespace quill
+{
+    template <class>
+    struct copy_loggable;
+}
+
 // Log-level macros: cast each argument to void so unused-variable warnings
 // stay quiet and side-effecting expressions still evaluate. Doing it as a
 // fold-expression keeps a trailing semicolon mandatory at the call site.
