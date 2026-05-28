@@ -16,7 +16,11 @@
 #pragma once
 
 // zkVM mirror: exceptions are disabled (-fno-exceptions) on the bare-metal
-// zkVM build, so MONAD_THROW falls back to MONAD_ASSERT(false).
+// zkVM build, so MONAD_THROW falls back to MONAD_ASSERT(false). MONAD_TRY
+// and MONAD_CATCH_ALL similarly erase the try/catch keywords; the catch
+// body is preserved as a dead `if (false)` so it still type-checks.
 #include <category/core/assert.h>
 
 #define MONAD_THROW(exc, msg) MONAD_ABORT()
+#define MONAD_TRY
+#define MONAD_CATCH_ALL if (false)
