@@ -397,10 +397,12 @@ target_link_libraries(monad_execution_ethereum
     PUBLIC unordered_dense
     PUBLIC komihash
     PUBLIC immer
+    PUBLIC cthash
     PUBLIC keccak
     PUBLIC monad-vm-evm
     PUBLIC monad-vm-runtime
-    PUBLIC monad-vm-interpreter)
+    PUBLIC monad-vm-interpreter
+    PRIVATE monad_crypto)
 monad_riscv_compile_options(monad_execution_ethereum)
 target_compile_options(monad_execution_ethereum
     PUBLIC "-idirafter${_boost_inc}")

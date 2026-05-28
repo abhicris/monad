@@ -111,6 +111,22 @@ if(DEFINED MONAD_ZKVM_GUEST_TARGET)
 
     add_subdirectory("${THIRD_PARTY_DIR}/unordered_dense" unordered_dense)
 
+    # cthash — header-only constexpr hashing, used by abi_signatures.hpp
+    # for compile-time ABI selector derivation. Has its own add_subdirectory
+    # CMakeLists, exposes the include dir on the cthash target.
+    if(NOT TARGET cthash)
+        add_subdirectory("${THIRD_PARTY_DIR}/cthash" cthash SYSTEM)
+    endif()
+
+    # monad_crypto — header-only INTERFACE target in zkVM mode (see
+    # third_party/crypto/CMakeLists.txt). Provides the <crypto/sha256.h>
+    # and <crypto/rmd160.h> declarations; the symbols (monad_sha256,
+    # monad_rmd160) are supplied at link time by the backend's Rust
+    # runtime via the zkVM accelerator syscalls.
+    if(NOT TARGET monad_crypto)
+        add_subdirectory("${THIRD_PARTY_DIR}/crypto" monad_crypto)
+    endif()
+
     # immer — header-only, used by category/execution/ethereum/state3/.
     # Mirrors root CMakeLists.txt;
     option(immer_BUILD_TESTS OFF)

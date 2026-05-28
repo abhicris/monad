@@ -15,22 +15,33 @@
 
 # SHA-256 and RIPEMD-160 implementations vendored from silkpre.
 # See NOTICE and SILKPRE-LICENSE.txt.
+#
+# Host build: STATIC library with the portable C implementations.
+# zkVM cross-compile: INTERFACE target exposing just the headers; the
+# monad_sha256 / monad_rmd160 symbols are provided at link time by the
+# backend's Rust runtime (which wires them onto the ZisK / SP1
+# accelerator syscalls).
 
-add_library(monad_crypto STATIC)
+if(DEFINED MONAD_ZKVM_GUEST_TARGET)
+  add_library(monad_crypto INTERFACE)
+  target_include_directories(monad_crypto INTERFACE src/)
+else()
+  add_library(monad_crypto STATIC)
 
-monad_compile_options(monad_crypto)
+  monad_compile_options(monad_crypto)
 
-target_sources(monad_crypto PRIVATE
-  "src/crypto/rmd160.c"
-  "src/crypto/rmd160.h"
-  "src/crypto/sha256.c"
-  "src/crypto/sha256.h"
-)
+  target_sources(monad_crypto PRIVATE
+    "src/crypto/rmd160.c"
+    "src/crypto/rmd160.h"
+    "src/crypto/sha256.c"
+    "src/crypto/sha256.h"
+  )
 
-# Consumers include the headers via `<crypto/sha256.h>` etc.
-target_include_directories(monad_crypto PUBLIC src/)
+  # Consumers include the headers via `<crypto/sha256.h>` etc.
+  target_include_directories(monad_crypto PUBLIC src/)
 
-# Silence the warnings these vendored sources legitimately trip on; the
-# upstream silkpre build doesn't enforce them.
-target_compile_options(monad_crypto PRIVATE
-  -Wno-conversion -Wno-sign-conversion)
+  # Silence the warnings these vendored sources legitimately trip on; the
+  # upstream silkpre build doesn't enforce them.
+  target_compile_options(monad_crypto PRIVATE
+    -Wno-conversion -Wno-sign-conversion)
+endif()
