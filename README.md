@@ -112,7 +112,7 @@ execution services for different EVM-compatible blockchains:
 
 You can also run the full test suite in parallel with:
 
-```
+```shell
 CTEST_PARALLEL_LEVEL=$(nproc) ctest
 ```
 
